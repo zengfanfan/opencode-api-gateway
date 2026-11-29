@@ -9,22 +9,30 @@ page; the plugin does not read `opencode-go`, Console, or OAuth credentials.
 - Data file: `~/.config/opencode/data/opencode-api-gateway/api-gateway.json`
 - Upstreams: OpenCode Go (`opencode.ai`) and Command Code (`api.commandcode.ai`)
 
-## This copy is the running one
-
-`~/.config/opencode/plugins/opencode-api-gateway` is what OpenCode loads. It is the source of
-truth for behaviour: after editing anywhere else, copy `src/` here and restart the service, then
-confirm the gateway answers on the port before believing a change took effect.
-
-Do not push this plugin to a remote. Two tests import sibling packages from the development
-monorepo (`@opencode/plugin`, `../../../ai/src/...`) and cannot run from here; the monorepo copy
-is where the full suite runs. Keep development commits local.
-
-
 ## Install
 
-Install this directory as an OpenCode plugin (Git URL or a local plugin copy). The package is
-not bundled with OpenCode and is not loaded automatically. Dependencies are provided by the
-host runtime; do not copy `node_modules` into the installed plugin.
+Clone the repository into your OpenCode plugin directory and point the config at it by absolute
+path. OpenCode is not bundled with this plugin and does not load it automatically. Dependencies
+are provided by the host runtime; do not copy `node_modules` into the plugin directory.
+
+```bash
+git clone https://github.com/zengfanfan/opencode-api-gateway ~/.config/opencode/plugins/opencode-api-gateway
+```
+
+```jsonc
+{
+  "plugins": [
+    {
+      // Absolute path to the cloned directory, or a path relative to the config file.
+      "package": "./plugins/opencode-api-gateway",
+      "options": { "enabled": true, "port": 19891 }
+    }
+  ]
+}
+```
+
+This package is not published to npm, so it cannot be installed by package name. OpenCode loads
+plugins from npm packages; this one runs from a local directory instead.
 
 Optional plugin options:
 
