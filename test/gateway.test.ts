@@ -1,0 +1,344 @@
+import { afterEach, describe, expect, test } from "bun:test"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Gateway } from "../src/gateway"
+import { parseOptions } from "../src/config"
+import { Pool } from "../src/pool"
+import { Store } from "../src/store"
+import { UsagePoller } from "../src/usage"
+import type { AdminContext } from "../src/admin"
+import type { GatewayInfo, ProviderStatus } from "../src/status"
+import type { ProxyTarget } from "../src/routing"
+
+const directories: string[] = []
+const cleanups: Array<() => Promise<void> | void> = []
+
+function tempStore(options: { failMarker?: boolean } = {}): { store: Store; directory: string } {
+  const directory = mkdtempSync(join(tmpdir(), "gateway-http-"))
+  directories.push(directory)
+  const store = new Store({
+    dataFile: join(directory, "api-gateway.json"),
+    hooks: options.failMarker
+      ? {
+          beforeMarkerWrite: () => {
+            throw new Error("marker denied")
+          },
+        }
+      : undefined,
+  })
+  store.open()
+  return { store, directory }
+}
+
+function ctx(store: Store, canRetry = false): AdminContext {
+  const config = parseOptions({}, process.cwd())
+  const pool = new Pool(config)
+  pool.sync(store.keysFor("go"))
+  const ccPool = new Pool(config)
+  ccPool.sync(store.keysFor("cc"))
+  const poller = new UsagePoller({
+    store,
+    pool,
+    config,
+    fetcher: async () =>
+      new Response(
+        JSON.stringify({
+          usage: {
+            rolling: { status: "ok", percent: 12, resetsAt: new Date(Date.now() + 60_000).toISOString() },
+            weekly: { status: "ok", percent: 5, resetsAt: new Date(Date.now() + 60_000).toISOString() },
+            monthly: { status: "ok", percent: 1, resetsAt: new Date(Date.now() + 60_000).toISOString() },
+          },
+        }),
+        { status: 200 },
+      ),
+  })
+  const pollers = {
+    go: poller,
+    cc: new UsagePoller({ store, pool: ccPool, config, upstream: "cc", fetcher: async () => new Response("{}", { status: 404 }) }),
+  }
+  poller.stop()
+  pollers.cc.stop()
+  let recovered = 0
+  let gateway: Gateway | undefined
+  const context: AdminContext = {
+    store,
+    pools: { go: pool, cc: ccPool },
+    pollers,
+    catalog: {
+      refresh: async () => undefined,
+      status: () => ({ models: 0, fetchedAt: 0, error: null, stale: true }),
+    },
+    config,
+    port: () => gateway?.port ?? 0,
+    gatewayInfo: (): GatewayInfo => ({ port: gateway?.port ?? 0, owner: true, reused: false, watchdog: false }),
+    providerStatus: (): ProviderStatus => ({
+      sourceFound: true,
+      registered: store.available,
+      error: null,
+      skippedModels: [],
+      catalog: { models: 0, fetchedAt: 0, error: null, stale: true },
+      models: { go: [], cc: [] },
+    }),
+    initializing: () => false,
+    canRetryStore: () => canRetry,
+    afterStoreRecovered: () => {
+      recovered++
+    },
+    onKeysChanged: () => {},
+  }
+  return Object.assign(context, {
+    attach(value: Gateway) {
+      gateway = value
+    },
+    recovered: () => recovered,
+  })
+}
+
+async function start(
+  store: Store,
+  canRetry = false,
+  proxy: (request: Request, target: ProxyTarget) => Promise<Response> = async (request) =>
+    new Response(`proxied ${request.method}`, { status: 200 }),
+): Promise<{ gateway: Gateway; context: AdminContext & { recovered: () => number } }> {
+  const context = ctx(store, canRetry)
+  const gateway = new Gateway({ port: 0, admin: context, proxy })
+  ;(context as unknown as { attach: (g: Gateway) => void }).attach(gateway)
+  cleanups.push(() => gateway.stop(true))
+  cleanups.push(() => store.dispose())
+  return { gateway, context: context as never }
+}
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
+})
+
+function base(gateway: Gateway): string {
+  return `http://127.0.0.1:${gateway.port}`
+}
+
+describe("gateway routes", () => {
+  test("serves health, config, usage, and the page", async () => {
+    const { store } = tempStore()
+    const { gateway } = await start(store)
+    store.addKey({ label: "Go #1", key: "oc_sk_sentinel_123456" })
+    const health = await fetch(`${base(gateway)}/health`).then((response) => response.json() as Promise<any>)
+    expect(health.ok).toBe(true)
+    expect(health.port).toBe(gateway.port)
+    expect(health.dataFileHash).toHaveLength(16)
+    expect(health.clientKeyHash).toHaveLength(16)
+
+    const config = await fetch(`${base(gateway)}/admin/config`).then((response) => response.json() as Promise<any>)
+    expect(config.clientKey).toStartWith("sk-gateway-")
+    expect(config.baseURLs.openai).toBe(`http://127.0.0.1:${gateway.port}/v1`)
+    expect(config.baseURLs.anthropic).toBe(`http://127.0.0.1:${gateway.port}/anthropic/v1`)
+    expect(config.baseURLs.gemini).toBe(`http://127.0.0.1:${gateway.port}/google/v1beta`)
+    expect(config.gateway.owner).toBe(true)
+    // The page reads tiers cheapest to most capable and strengths weakest to strongest.
+    expect(config.tierMeta.tiers.map((tier: any) => tier.id)).toEqual(["haiku", "sonnet", "opus"])
+    expect(config.tierMeta.strengths.map((item: any) => item.id)).toEqual(["low", "medium", "high"])
+
+    const usage = await fetch(`${base(gateway)}/usage`).then((response) => response.json() as Promise<any>)
+    expect(usage.keys[0].masked).toBe("oc_s\u2022\u2022\u2022\u20223456")
+    expect(usage.keys[0].upstream).toBe("go")
+    // No usage poll ran in this test, so every window is unknown rather than zero.
+    expect(usage.combined.rolling).toBeNull()
+    expect(usage.combined.weekly).toBeNull()
+    expect(usage.combined.monthly).toBeNull()
+    expect(JSON.stringify(usage)).not.toContain("oc_sk_sentinel_123456")
+
+    const page = await fetch(`${base(gateway)}/`)
+    expect(page.status).toBe(200)
+    expect(page.headers.get("content-security-policy")).toContain("default-src 'self'")
+    expect(await page.text()).toContain("OpenCode API Gateway")
+  })
+
+  test("adds, reorders, and deletes keys", async () => {
+    const { store } = tempStore()
+    const { gateway } = await start(store)
+    const add = (label: string, key: string) =>
+      fetch(`${base(gateway)}/admin/keys`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ label, key }),
+      })
+    const first = await add("one", "oc_sk_one")
+    expect(first.status).toBe(201)
+    const firstBody = (await first.json()) as any
+    const second = await add("two", "oc_sk_two")
+    const secondBody = (await second.json()) as any
+    const duplicate = await add("dup", "oc_sk_one")
+    expect(duplicate.status).toBe(409)
+
+    const order = await fetch(`${base(gateway)}/admin/keys/order`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: [secondBody.key.id, firstBody.key.id] }),
+    })
+    expect(order.status).toBe(200)
+
+    const remove = await fetch(`${base(gateway)}/admin/keys/${firstBody.key.id}`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    })
+    expect(remove.status).toBe(200)
+    expect(store.keys.map((item) => item.label)).toEqual(["two"])
+  })
+
+  test("keeps Go and Command Code keys in separate pools", async () => {
+    const { store } = tempStore()
+    const { gateway, context } = await start(store)
+    const add = (body: unknown) =>
+      fetch(`${base(gateway)}/admin/keys`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    expect((await add({ label: "go", key: "oc_sk_go" })).status).toBe(201)
+    expect((await add({ label: "cc", key: "cmd_cc", upstream: "cc" })).status).toBe(201)
+
+    const usage = (await fetch(`${base(gateway)}/usage`).then((response) => response.json())) as any
+    expect(usage.keys.map((item: any) => [item.label, item.upstream])).toEqual([
+      ["go", "go"],
+      ["cc", "cc"],
+    ])
+    // Command Code never answered here, so one key has no usage data.
+    expect(usage.combined.rolling).toBeNull()
+    expect(usage.combined.unknown).toBe(2)
+
+    const admin = context as unknown as { pools: { go: Pool; cc: Pool } }
+    expect(admin.pools.go.list().map((item) => item.key)).toEqual(["oc_sk_go"])
+    expect(admin.pools.cc.list().map((item) => item.key)).toEqual(["cmd_cc"])
+
+    const health = (await fetch(`${base(gateway)}/health`).then((response) => response.json())) as any
+    expect(health.keys).toBe(2)
+    expect(health.upstreams.go.keys).toBe(1)
+    expect(health.upstreams.cc.keys).toBe(1)
+  })
+
+  test("a partial tier save keeps the field it did not send", async () => {
+    const { store } = tempStore()
+    const { gateway } = await start(store)
+    const save = (body: unknown) =>
+      fetch(`${base(gateway)}/admin/tiers`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    const before = store.tiers.opus.low
+    expect(before).toEqual({
+      go: { id: "deepseek-v4.1-flash", effort: "low" },
+      cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
+    })
+
+    // Only `go`: the CC mapping must survive, or one edit silently erases the fallback.
+    const partial = (await (
+      await save({ tier: "opus", strength: "low", go: { id: "claude-haiku-5-5", effort: "high" } })
+    ).json()) as any
+    expect(partial.tiers.opus.low).toEqual({
+      go: { id: "claude-haiku-5-5", effort: "high" },
+      cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
+    })
+
+    // An explicit null still clears it.
+    const cleared = (await (
+      await save({ tier: "opus", strength: "low", go: { id: "claude-haiku-5-5", effort: "high" }, cc: null })
+    ).json()) as any
+    expect(cleared.tiers.opus.low).toEqual({ go: { id: "claude-haiku-5-5", effort: "high" }, cc: { id: null, effort: null } })
+  })
+
+  test("a model saved without an effort keeps the cell's previous effort", async () => {
+    const { store } = tempStore()
+    const { gateway } = await start(store)
+    const save = (body: unknown) =>
+      fetch(`${base(gateway)}/admin/tiers`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+    // Choosing a different model through a script that only sends the id must not lose the effort.
+    const result = (await (await save({ tier: "opus", strength: "high", go: "claude-haiku-5-5" })).json()) as any
+    expect(result.tiers.opus.high.go).toEqual({ id: "claude-haiku-5-5", effort: "max" })
+  })
+
+  test("rejects non-json admin writes and bad paths", async () => {
+    const { store } = tempStore()
+    const { gateway } = await start(store)
+    const form = await fetch(`${base(gateway)}/admin/keys`, { method: "POST", body: "label=x" })
+    expect(form.status).toBe(415)
+    const bad = await fetch(`${base(gateway)}/%252e%252e/secret`)
+    expect(bad.status).toBe(400)
+  })
+
+  test("serves a degraded health response when the store is unavailable", async () => {
+    const { store } = tempStore({ failMarker: true })
+    const { gateway } = await start(store, true)
+    const health = await fetch(`${base(gateway)}/health`).then((response) => response.json() as Promise<any>)
+    expect(health.ok).toBe(false)
+    expect(health.clientKeyHash).toBeNull()
+    expect(health.store.retryable).toBe(true)
+    const usage = await fetch(`${base(gateway)}/usage`)
+    expect(usage.status).toBe(503)
+  })
+
+  test("returns 409 for retry when the lifecycle gate rejects it", async () => {
+    const { store } = tempStore({ failMarker: true })
+    const { gateway } = await start(store, false)
+    const response = await fetch(`${base(gateway)}/admin/store/retry`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    })
+    expect(response.status).toBe(409)
+  })
+
+  test("routes short protocol paths to the proxy with the rewritten target", async () => {
+    const { store } = tempStore()
+    store.addKey({ label: "Go #1", key: "oc_sk_proxy" })
+    const seen: Array<{ path: string; search: string }> = []
+    const { gateway } = await start(store, false, async (_request, target) => {
+      seen.push(target)
+      return Response.json({ path: target.path, search: target.search })
+    })
+    const response = await fetch(`${base(gateway)}/v1/chat/completions?key=local&x=1`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${store.clientKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", messages: [] }),
+    })
+    expect(response.status).toBe(200)
+    expect(seen).toEqual([
+      {
+        path: "/v1/chat/completions",
+        search: "?key=local&x=1",
+      },
+    ])
+  })
+
+  test("keeps a proxied response alive beyond Bun's default idle timeout", async () => {
+    const { store } = tempStore()
+    store.addKey({ label: "Go #1", key: "oc_sk_slow" })
+    const { gateway } = await start(store, false, async () => {
+      const encoder = new TextEncoder()
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(encoder.encode("a"))
+            setTimeout(() => {
+              controller.enqueue(encoder.encode("b"))
+              controller.close()
+            }, 11_000)
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/plain" } },
+      )
+    })
+    const response = await fetch(`${base(gateway)}/v1/chat/completions`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${store.clientKey}`, "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", messages: [] }),
+    })
+    expect(await response.text()).toBe("ab")
+  }, 20_000)
+})

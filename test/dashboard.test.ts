@@ -1,0 +1,405 @@
+import { describe, expect, test } from "bun:test"
+import { pageHtml } from "../src/dashboard/page"
+import { styleCss } from "../src/dashboard/style"
+import { scriptJs } from "../src/dashboard/script"
+
+describe("dashboard assets", () => {  test("the page loads local assets and has no inline handlers", () => {
+    expect(pageHtml).toContain('<script src="/app.js"></script>')
+    expect(pageHtml).toContain('<link rel="stylesheet" href="/app.css">')
+    expect(pageHtml).not.toMatch(/on(click|submit|change)=/i)
+    expect(pageHtml).not.toMatch(/https?:\/\//i)
+  })
+
+  test("every id used by the script exists in the page", () => {
+    const ids = new Set([...pageHtml.matchAll(/id="([^"]+)"/g)].map((match) => match[1]!))
+    const used = [...scriptJs.matchAll(/\$\("([^"]+)"\)/g)].map((match) => match[1]!)
+    const missing = [...new Set(used)].filter((id) => !ids.has(id))
+    expect(missing).toEqual([])
+  })
+
+  test("the script builds DOM with textContent and does not inject HTML", () => {
+    expect(scriptJs).toContain("textContent")
+    expect(scriptJs).not.toContain("innerHTML")
+    expect(scriptJs).not.toContain("insertAdjacentHTML")
+    expect(scriptJs).not.toContain("eval(")
+  })
+
+  test("a hidden pane stays hidden even though the pane id sets display", () => {
+    // `#paneHome { display: grid }` outranks `.hidden`, so `.hidden` alone never hid a pane and
+    // both tabs rendered at once. The rule must name the id to win.
+    expect(styleCss).toMatch(/#pane(Home|Config)\.hidden\s*\{[^}]*display:\s*none/)
+  })
+
+  test("the stylesheet has no external resources", () => {
+    expect(styleCss).not.toMatch(/url\(/i)
+    expect(styleCss).not.toMatch(/@import/i)
+    expect(styleCss).not.toMatch(/https?:\/\//i)
+  })
+
+  test("the tier selects list the real catalogs instead of only (off)", async () => {
+    // The script used to keep its model list in a variable nothing ever assigned, so every select
+    // showed just "(off)". Run the real script against a stub DOM and read the built options.
+    const page = new StubDocument()
+    await withStubDom(page, configFixture())
+    // Per cell: Go model, Go effort, CC model, CC effort.
+    const [goSelect, goEffort, ccSelect, ccEffort] = page.options
+    expect(goSelect).toEqual(["", "deepseek-v4.1-flash", "claude-haiku-5-5"])
+    expect(ccSelect).toEqual(["", "deepseek/deepseek-v4.1-flash"])
+    // The effort select shows exactly what the mapped model accepts, and the stored value.
+    expect(goEffort).toEqual(["low", "high", "max"])
+    expect(ccEffort).toEqual(["low", "medium", "high"])
+    expect(page.values).toEqual(["deepseek-v4.1-flash", "max", "deepseek/deepseek-v4.1-flash", "medium"])
+  })
+
+  test("a model with no efforts gets a single 'none' choice, not an invalid one", async () => {
+    const page = new StubDocument()
+    const fixture = configFixture()
+    fixture.tiers.opus.low.go = { id: "claude-haiku-5-5", effort: null } as never
+    await withStubDom(page, fixture)
+    const [, goEffort] = page.options
+    // A model with no efforts still needs a visible, valid choice; it must never claim an effort.
+    expect(goEffort).toEqual([""])
+    expect(page.selectTexts).toContain("none")
+    expect(page.values[1]).toBe("")
+  })
+
+  test("the page is split into a Home tab and a Config tab", async () => {
+    const page = new StubDocument()
+    await withStubDom(page, configFixture())
+    // Home is the initial tab and only one pane shows.
+    expect(page.tabState()).toEqual({ home: true, config: false })
+    // Home is read-only: it renders the quota and the key list without Edit/Delete controls.
+    expect(pageHtml).toContain('id="quotaMeta"')
+    expect(pageHtml).toContain('id="keysView"')
+    // Config keeps the editable list, the model table and storage; the key list is a real list.
+    expect(pageHtml).toContain('id="keyList"')
+    expect(pageHtml).toContain("<ul id=\"keyList\"")
+    expect(pageHtml).toContain('id="tiers"')
+    expect(pageHtml).toContain('id="storeInfo"')
+  })
+
+  test("section order matches each tab", () => {
+    const order = (html: string, ids: string[]) => ids.map((id) => html.indexOf(`id="${id}"`))
+    const home = order(pageHtml, ["quotaMeta", "keysView", "baseURL"])
+    expect(home).toEqual([...home].sort((a, b) => a - b))
+    const config = order(pageHtml, ["keyList", "tiers", "storeInfo"])
+    expect(config).toEqual([...config].sort((a, b) => a - b))
+  })
+
+  test("the add-key form is one row with a single button", () => {
+    const form = pageHtml.slice(pageHtml.indexOf('id="addForm"'), pageHtml.indexOf("</form>"))
+    // Only the submit button: the eye toggle lives inside the key field, and Refresh is gone.
+    const buttons = [...form.matchAll(/<button[^>]*>/g)].map((m) => m[0])
+    expect(buttons).toHaveLength(2)
+    expect(buttons.filter((tag) => tag.includes('type="submit"'))).toHaveLength(1)
+    expect(buttons.filter((tag) => tag.includes('id="showKey"'))).toHaveLength(1)
+    // No multi-row field grid; the row uses a flex layout.
+    expect(form).not.toContain('class="grid"')
+    expect(form).toContain('class="addrow"')
+    // The eye button sits in the same with-action wrapper as the key input.
+    expect(form).toMatch(/<span class="with-action">[\s\S]*id="key"[\s\S]*id="showKey"[\s\S]*<\/span>/)
+  })
+
+  test("the eye toggle is icon-only and reports its state", () => {
+    expect(pageHtml).toMatch(/id="showKey"[^>]*aria-pressed="false"/)
+    expect(pageHtml).toMatch(/id="showKey"[^>]*aria-label="Show key"/)
+    // Two icons: one shown, one hidden, swapped on click.
+    expect(pageHtml).toContain('class="eye-on"')
+    expect(pageHtml).toContain('class="eye-off hidden"')
+    expect(scriptJs).toContain("aria-pressed")
+    expect(scriptJs).toContain("eye-off")
+  })
+
+  test("selects share the input styling instead of the browser default", () => {
+    // A bare native select next to a styled input is what looked wrong before.
+    expect(styleCss).toMatch(/(^|[^a-z])select\s*\{[^}]*border:\s*1px solid var\(--line\)/)
+    expect(styleCss).toMatch(/(^|[^a-z])select\s*\{[^}]*border-radius:\s*8px/)
+    expect(styleCss).toMatch(/(^|[^a-z])select\s*\{[^}]*appearance:\s*none/)
+    // Focus must match inputs, or the two controls feel like different widgets.
+    expect(styleCss).toMatch(/select:focus,\s*input:focus/)
+  })
+
+  test("the Home key list has no edit controls and the Config one does", async () => {
+    const page = new StubDocument()
+    const fixture = configFixture()
+    const scope = globalThis as unknown as Record<string, unknown>
+    const saved = { document: scope.document, fetch: scope.fetch, setInterval: scope.setInterval, location: scope.location, history: scope.history }
+    scope.document = page
+    scope.location = { pathname: "/", search: "", hash: "" }
+    scope.history = { replaceState: () => undefined }
+    scope.setInterval = () => 0
+    const key = {
+      id: "key_a",
+      label: "Go #1",
+      masked: "oc_s\u2022\u2022\u2022\u20223456",
+      upstream: "go",
+      status: "ok",
+      usage: { rolling: { percent: 12, resetsAt: 0, limited: false }, weekly: null, monthly: null },
+      usageNote: null,
+      error: null,
+    }
+    scope.fetch = async (url: string) =>
+      new Response(
+        JSON.stringify(
+          url.endsWith("/usage")
+            ? { updatedAt: 0, keys: [key], combined: { rolling: null, weekly: null, monthly: null } }
+            : fixture,
+        ),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )
+    try {
+      new Function(scriptJs)()
+      await Bun.sleep(120)
+      // Home shows each key with its quota but no Up/Down/Delete.
+      expect(page.keysViewActions).toEqual([])
+      // Config can reorder and delete; the list uses icon arrows rather than words.
+      expect(page.keysEditActions).toEqual(["↑", "↓", "Delete"])
+      // Home renders quota bars; the Config list is plain rows with none.
+      expect(page.barCount("keysView")).toBeGreaterThan(0)
+      expect(page.barCount("keyList")).toBe(0)
+    } finally {
+      scope.document = saved.document
+      scope.fetch = saved.fetch
+      scope.setInterval = saved.setInterval
+      scope.location = saved.location
+      scope.history = saved.history
+    }
+  })
+})
+
+/** Runs the real dashboard script against a stub DOM and a fixed config, then restores globals. */
+async function withStubDom(page: StubDocument, fixture: ReturnType<typeof configFixture>): Promise<void> {
+  const scope = globalThis as unknown as Record<string, unknown>
+  const saved = {
+    document: scope.document,
+    fetch: scope.fetch,
+    setInterval: scope.setInterval,
+    location: scope.location,
+    history: scope.history,
+  }
+  scope.document = page
+  scope.location = { pathname: "/", search: "", hash: "" }
+  scope.history = { replaceState: () => undefined }
+  scope.fetch = async (url: string) => {
+    const body = url.endsWith("/usage")
+      ? { updatedAt: 0, keys: [], combined: { rolling: null, weekly: null, monthly: null } }
+      : fixture
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
+  }
+  scope.setInterval = () => 0
+  try {
+    new Function(scriptJs)()
+    await Bun.sleep(100)
+  } finally {
+    scope.document = saved.document
+    scope.fetch = saved.fetch
+    scope.setInterval = saved.setInterval
+    scope.location = saved.location
+    scope.history = saved.history
+  }
+}
+
+function configFixture() {  return {
+    version: "0.1.0",
+    baseURLs: { openai: "http://127.0.0.1:1/v1", anthropic: "http://127.0.0.1:1/anthropic/v1", gemini: "http://127.0.0.1:1/google/v1beta" },
+    clientKey: "sk-gateway-test",
+    enabled: true,
+    store: { available: true, persisted: true, writable: true, retryable: false, recovery: null, lockDB: { ok: true } },
+    gateway: null,
+    catalog: {
+      go: [
+        { id: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash 1017", efforts: ["low", "high", "max"] },
+        { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", efforts: [] },
+      ],
+      cc: [
+        { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash (latest)", efforts: ["low", "medium", "high"] },
+      ],
+    },
+    tierMeta: {
+      tiers: [{ id: "opus", label: "Opus" }],
+      strengths: [{ id: "low", label: "Low", effort: "low" }],
+    },
+    tiers: {
+      opus: {
+        low: {
+          go: { id: "deepseek-v4.1-flash", effort: "max" },
+          cc: { id: "deepseek/deepseek-v4.1-flash", effort: "medium" },
+        },
+      },
+    },
+  }
+}
+
+/** Minimal DOM: enough for the dashboard script, and it records the options each select got. */
+class StubDocument {
+  readonly selects: StubNode[] = []
+  readonly #nodes = new Map<string, StubNode>()
+
+  node(id: string): StubNode {
+    const existing = this.#nodes.get(id)
+    if (existing) return existing
+    const created = new StubNode(this, id, "div")
+    this.#nodes.set(id, created)
+    return created
+  }
+
+  /** Every select's option values, in creation order (Go model, Go effort, CC model, CC effort). */
+  get options(): string[][] {
+    return this.selects.map((select) => select.optionValues)
+  }
+
+  /** Every option label any select shows, so a test can assert visible text. */
+  get selectTexts(): string[] {
+    return this.selects.flatMap((select) => select.optionTexts)
+  }
+
+  /** The selected value of every select, in creation order. */
+  get values(): string[] {
+    return this.selects.map((select) => select.value)
+  }
+
+  /** Action buttons rendered inside the read-only Home key list. */
+  get keysViewActions(): string[] {
+    return this.actionButtons("keysView")
+  }
+
+  /** Every button label in the Config key list's rows. */
+  get keysEditActions(): string[] {
+    const walk = (node: StubNode): string[] => [
+      ...node.children.flatMap(walk),
+      ...(node.tag === "button" ? [node.textContent] : []),
+    ]
+    return walk(this.node("keyList")).filter((label) => label !== "")
+  }
+
+  /** Which pane the script currently shows, read from the hidden class it toggles. */
+  tabState(): { home: boolean; config: boolean } {
+    return {
+      home: !this.node("paneHome").hidden,
+      config: !this.node("paneConfig").hidden,
+    }
+  }
+
+  /** How many quota bars sit under one container id. */
+  barCount(containerId: string): number {
+    const walk = (node: StubNode): number =>
+      node.children.reduce((total, child) => total + walk(child), 0) + (node.className.split(/\s+/).includes("bar") ? 1 : 0)
+    return walk(this.node(containerId))
+  }
+
+  /** Every button label under one container id. */
+  actionButtons(containerId: string): string[] {
+    const walk = (node: StubNode): string[] => [
+      ...node.children.flatMap(walk),
+      ...(node.tag === "button" ? [node.textContent] : []),
+    ]
+    return walk(this.node(containerId))
+  }
+
+  getElementById(id: string): StubNode {
+    return this.node(id)
+  }
+
+  createElement(tag: string): StubNode {
+    const created = new StubNode(this, "", tag)
+    if (tag === "select") this.selects.push(created)
+    return created
+  }
+
+  addEventListener(): void {}
+}
+
+class StubNode {
+  readonly children: StubNode[] = []
+  readonly style: Record<string, string> = {}
+  readonly dataset: Record<string, string> = {}
+  readonly tag: string
+  readonly #document: StubDocument
+  readonly #id: string
+  readonly #classes = new Set<string>()
+  #text = ""
+  #value = ""
+  className = ""
+  type = ""
+  disabled = false
+  title = ""
+  #query: StubNode | undefined
+
+  constructor(document: StubDocument, id: string, tag: string) {
+    this.#document = document
+    this.#id = id
+    this.tag = tag
+  }
+
+  /** Mirrors the DOM class list closely enough for the script's show/hide toggle. */
+  get classList() {
+    return {
+      toggle: (name: string, force?: boolean) => {
+        const on = force === undefined ? !this.#classes.has(name) : force
+        if (on) this.#classes.add(name)
+        else this.#classes.delete(name)
+      },
+      add: (name: string) => this.#classes.add(name),
+      remove: (name: string) => this.#classes.delete(name),
+      contains: (name: string) => this.#classes.has(name),
+    }
+  }
+
+  /** `hidden` is a class in this page, so expose it as the boolean the test asserts on. */
+  get hidden(): boolean {
+    return this.#classes.has("hidden")
+  }
+
+  /** What the user would see in this select: one value per option. */
+  get optionValues(): string[] {
+    return this.children.map((child) => child.value)
+  }
+
+  /** What the user would read in this select: one label per option. */
+  get optionTexts(): string[] {
+    return this.children.map((child) => child.textContent)
+  }
+
+  /** Mirrors `select.value = x`; also flips the matching option so labels stay truthful. */
+  set value(next: string) {
+    this.#value = next
+  }
+
+  get value(): string {
+    return this.#value
+  }
+
+  /** Replacing textContent on a select clears its options, as it does in a real DOM. */
+  set textContent(next: string) {
+    this.#text = next
+    if (next === "") this.children.length = 0
+  }
+
+  get textContent(): string {
+    return this.#text
+  }
+
+  append(...nodes: StubNode[]): void {
+    this.children.push(...nodes)
+  }
+
+  appendChild(node: StubNode): void {
+    this.append(node)
+  }
+
+  querySelector(): StubNode {
+    this.#query ??= new StubNode(this.#document, "", "tbody")
+    return this.#query
+  }
+
+  addEventListener(): void {}
+  focus(): void {}
+  select(): void {}
+  setAttribute(): void {}
+  getAttribute(): null {
+    return null
+  }
+  get childElementCount(): number {
+    return this.children.length
+  }
+}
