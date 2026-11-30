@@ -214,8 +214,11 @@ describe("gateway routes", () => {
 
     const health = (await fetch(`${base(gateway)}/health`).then((response) => response.json())) as any
     expect(health.keys).toBe(2)
-    expect(health.upstreams.go.keys).toBe(1)
-    expect(health.upstreams.cc.keys).toBe(1)
+    // Status only: the per-key breakdown moved out of /health, which is now small enough to poll.
+    expect(health.upstreams).toBeUndefined()
+    expect(health.provider.models).toBeUndefined()
+    expect(health.provider.catalog).toBeUndefined()
+    expect(JSON.stringify(health).length).toBeLessThanOrEqual(1024)
   })
 
   test("a partial tier save keeps the field it did not send", async () => {

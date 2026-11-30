@@ -183,16 +183,12 @@ function mapError(error: unknown): Response {
 
 function health(context: AdminContext): unknown {
   const snapshot = context.store.snapshot()
-  const upstreams = Object.fromEntries(
-    UPSTREAM_IDS.map((upstream) => {
-      context.pools[upstream].sync(context.store.keysFor(upstream))
-      const aggregate = context.pools[upstream].aggregate()
-      return [
-        upstream,
-        { keys: context.store.keysFor(upstream).length, available: aggregate.available, usage: true },
-      ]
-    }),
-  ) as Record<UpstreamID, { keys: number; available: number; usage: boolean }>
+  // Status only. The model list, the catalog and the per-key detail used to ride along and made
+  // this 11 KB; the page reads `/admin/config` when it needs them.
+  const available = UPSTREAM_IDS.reduce((total, upstream) => {
+    context.pools[upstream].sync(context.store.keysFor(upstream))
+    return total + context.pools[upstream].aggregate().available
+  }, 0)
   const status = context.providerStatus(context.port())
   return {
     ok: snapshot.available,
@@ -200,21 +196,18 @@ function health(context: AdminContext): unknown {
     version: VERSION,
     port: context.port(),
     keys: snapshot.keys.length,
-    available: UPSTREAM_IDS.reduce((total, upstream) => total + upstreams[upstream].available, 0),
+    available,
     updatedAt: context.pools.go.latestUsageAt(),
     initializing: context.initializing(),
     clientKeyHash: snapshot.clientKeyHash,
     clientKeySource: snapshot.clientKeySource,
     dataFileHash: snapshot.dataFileHash,
     store: storePublic(snapshot),
-    upstreams,
     provider: {
       sourceFound: status.sourceFound,
       registered: status.registered,
       error: status.error,
       skippedModels: status.skippedModels,
-      catalog: status.catalog,
-      models: status.models,
     },
   }
 }

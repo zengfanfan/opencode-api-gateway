@@ -28,6 +28,7 @@ import { translateBody } from "./translate-body"
 import { limitedFor, limitedResponse, noKeyResponse, unauthorized } from "./proxy-replies"
 import { UPSTREAM_IDS, UPSTREAM_LABELS, type UpstreamID } from "./upstream-id"
 import { parseTierModel, routeTier } from "./tier-route"
+import { modelListResponse, visibleTiers, type ModelListShape } from "./model-list"
 
 export const MAX_PROXY_BODY = 64 * 1024 * 1024
 export const MAX_NON_STREAM_BODY = 64 * 1024 * 1024
@@ -70,6 +71,15 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
     if (!provided) return unauthorized(deps)
     if (provided === "opencode-api-gateway" || provided === "placeholder") return unauthorized(deps, true)
     if (!secureEqual(provided, expected)) return unauthorized(deps)
+
+    // The client-visible model list is ours, not the upstream's: forwarding it would show the
+    // vendor models the IR exists to hide. The internal `/inference/*` model paths still forward.
+    const listed = modelListShape(target.path)
+    if (listed && request.method === "GET") {
+      const body = modelListResponse({ shape: listed.shape, id: listed.id, ids: visibleTiers(deps.store.tiers, () => true) })
+      if (!body) return jsonResponse({ error: { type: "NotFound", message: "No such model" } }, 404)
+      return jsonResponse(body)
+    }
 
     let original: Uint8Array
     try {
@@ -509,6 +519,15 @@ export function modelOf(body: string, path: string): string {
   }
   const match = path.match(/\/models\/([^/:]+)/)
   return match?.[1] ?? "unknown"
+}
+
+/** The two client-visible model endpoints, or undefined for every other path. */
+function modelListShape(path: string): { shape: ModelListShape; id?: string } | undefined {
+  if (path === "/v1/models") return { shape: "openai" }
+  if (path === "/anthropic/v1/models") return { shape: "anthropic" }
+  const single = /^\/(v1|anthropic\/v1)\/models\/([^/]+)$/.exec(path)
+  if (!single) return undefined
+  return { shape: single[1] === "v1" ? "openai" : "anthropic", id: decodeURIComponent(single[2]!) }
 }
 
 /** The parsed request body, or undefined when it is not a JSON object. */

@@ -75,6 +75,33 @@ describe("response translation", () => {
     expect(translateResponseBody({ client: "anthropic", upstream: "openai" }, { object: "chat.completion", choices: [] })).toBeUndefined()
   })
 
+  test("an upstream-only reply field never reaches a same-shape client", () => {
+    // Both sides speak OpenAI, which used to return the upstream object untouched.
+    const upstream = {
+      id: "chatcmpl-1",
+      model: "deepseek-v4.1-flash",
+      system_fingerprint: "fp_upstream",
+      service_tier: "default",
+      choices: [{ message: { role: "assistant", content: "hi" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+    }
+    const translated = translateResponseBody({ client: "openai", upstream: "openai" }, upstream)
+    expect(translated?.system_fingerprint).toBeUndefined()
+    expect(translated?.service_tier).toBeUndefined()
+    // What the reply IR does carry still arrives.
+    expect(translated?.model).toBe("deepseek-v4.1-flash")
+    expect((translated?.choices as any[])[0].message.content).toBe("hi")
+  })
+
+  test("an upstream-only stream field never reaches a same-shape client", () => {
+    const { output } = streamOf({ client: "openai", upstream: "openai" }, [
+      { choices: [{ index: 0, delta: { content: "X" } }], system_fingerprint: "fp_upstream", obfuscation: "abc" },
+    ])
+    expect(output).toContain('"content":"X"')
+    expect(output).not.toContain("system_fingerprint")
+    expect(output).not.toContain("obfuscation")
+  })
+
   test("streamed text is rewritten into the client's event vocabulary", () => {
     const { output } = streamOf({ client: "openai", upstream: "anthropic" }, [
       { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "hi" } },
