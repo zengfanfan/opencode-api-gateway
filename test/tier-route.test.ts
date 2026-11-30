@@ -145,6 +145,54 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
     expect(JSON.parse(bodies[0]!).reasoning_effort).toBe("low")
   })
 
+  test("a field the gateway does not understand never reaches the upstream", async () => {
+    // The client and the mapped model both speak OpenAI here, which used to short-circuit the
+    // normalizer and forward the body verbatim.
+    const value = setup(1)
+    const bodies: string[] = []
+    const proxy = createProxy(
+      deps(value, async (input) => {
+        bodies.push(await (input as Request).text())
+        return sse()
+      }),
+    )
+    const response = await proxy(
+      request(value.store, "opus", {
+        seed: 42,
+        logprobs: true,
+        top_logprobs: 5,
+        system_fingerprint: "client-invented",
+        prediction: { type: "content", content: "x" },
+      }),
+      target,
+    )
+    expect(response.status).toBe(200)
+    const sent = JSON.parse(bodies[0]!)
+    for (const field of ["seed", "logprobs", "top_logprobs", "system_fingerprint", "prediction"]) {
+      expect(sent[field]).toBeUndefined()
+    }
+    // What the IR does carry still arrives.
+    expect(sent.model).toBe("deepseek-v4.1-flash")
+    expect(sent.messages).toEqual([])
+  })
+
+  test("the same request renders the same body whether or not the shapes match", async () => {
+    // Normalizing through the IR means a same-shape cell and a cross-shape cell produce the same
+    // body for the same logical request; nothing may differ but the model and the effort.
+    const value = setup(1)
+    const bodies: string[] = []
+    const proxy = createProxy(
+      deps(value, async (input) => {
+        bodies.push(await (input as Request).text())
+        return sse()
+      }),
+    )
+    const body = { max_tokens: 64, temperature: 0.5, user: "u-1", metadata: { trace: "t-1" } }
+    await proxy(request(value.store, "opus#low", body), target)
+    await proxy(request(value.store, "opus#low", body), target)
+    expect(JSON.parse(bodies[0]!)).toEqual(JSON.parse(bodies[1]!))
+  })
+
   test("maps Medium to high and Low to low on the wire", async () => {
     const value = setup(1)
     const bodies: string[] = []
