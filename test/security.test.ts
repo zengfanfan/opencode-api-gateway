@@ -141,12 +141,8 @@ describe("paths", () => {
       path: "/inference/go/anthropic/v1/messages",
       search: "",
     })
-    expect(routeFor("/google/v1beta/models", "")).toEqual({
-      upstream: "go",
-      protocol: "google",
-      path: "/inference/go/google/v1beta/models",
-      search: "",
-    })
+    // Gemini is no longer a public entry: the prefix is only reachable as an internal path.
+    expect(routeFor("/google/v1beta/models", "")).toBeUndefined()
     expect(routeFor("/inference/go/v1/models", "")).toEqual({
       upstream: "go",
       protocol: "openai",

@@ -76,6 +76,23 @@ export async function routeTier(
   text: string,
   context: TierRouteDeps,
 ): Promise<Response> {
+  // A tier is registered as one chat model, so only the chat actions can be re-expressed from one
+  // shape into another. Anything else (Gemini streaming, a token counter) would be forwarded with
+  // the wrong action or body, which the upstream rejects as malformed. This answers before the
+  // cell's configuration is consulted: an unsupported action is unsupported whether or not a model
+  // happens to be mapped.
+  const action = unsupportedAction(target.path)
+  if (action) {
+    return jsonResponse(
+      {
+        error: {
+          type: "UnsupportedModel",
+          message: `${TIER_LABELS[parsed.tier]} tiers are served on the chat endpoints; ${action} is not supported on a tier model`,
+        },
+      },
+      400,
+    )
+  }
   const slot = context.deps.store.tiers[parsed.tier][parsed.strength]
   const order = upstreamOrder(slot)
   if (order.length === 0) {
@@ -92,21 +109,6 @@ export async function routeTier(
   const clientRoute = routeFor(target.path, target.search)
   if (!clientRoute) {
     return jsonResponse({ error: { type: "UnsupportedModel", message: "This model cannot be used on this endpoint" } }, 400)
-  }
-  // A tier is registered as one chat model on a single base, so only the chat actions can be
-  // re-expressed from one shape into another. Anything else (the Responses API, Gemini streaming)
-  // would be forwarded with the wrong action or body, which the upstream rejects as malformed.
-  const action = unsupportedTierAction(target.path)
-  if (action) {
-    return jsonResponse(
-      {
-        error: {
-          type: "UnsupportedModel",
-          message: `${TIER_LABELS[parsed.tier]} tiers are served on the chat endpoints; ${action} is not supported on a tier model`,
-        },
-      },
-      400,
-    )
   }
   const clientProtocol = clientRoute.protocol as ChatProtocol
   const catalog = context.deps.ccModels()
@@ -187,18 +189,21 @@ export async function routeTier(
 }
 
 /**
- * Whether the client's action is a chat completion a tier can serve. A whitelist is used rather
- * than a blocklist because the `/v1` and `/anthropic/v1` prefixes are wildcards: an unlisted
- * action would otherwise be forwarded as a chat request. A `count_tokens` call silently becoming a
- * real inference is the worst case, since the user is billed for it.
+ * Whether a client action is one this gateway serves. A whitelist is used rather than a blocklist
+ * because `/v1` and `/anthropic/v1` are wildcard prefixes: an unlisted action would otherwise be
+ * forwarded as a chat request. A `count_tokens` call silently becoming a real inference is the
+ * worst case, since the user is billed for it.
+ *
+ * Gemini's `:generateContent` is listed because a tier may map a Gemini-only model; the client
+ * still calls whichever base it likes, and the tier re-expresses the request for it.
  */
-function unsupportedTierAction(path: string): string | undefined {
+export function unsupportedAction(path: string): string | undefined {
   const supported =
     path.endsWith("/chat/completions") ||
     path.endsWith("/messages") ||
+    path.endsWith("/responses") ||
     /\/models\/[^/:]+:generateContent$/.test(path)
   if (supported) return undefined
-  if (path.endsWith("/responses")) return "the Responses API"
   if (path.includes(":streamGenerateContent")) return "Gemini streaming"
   if (path.includes(":countTokens")) return "the Gemini token counter"
   if (path.includes(":embedContent") || path.includes(":batchEmbedContents")) return "Gemini embeddings"

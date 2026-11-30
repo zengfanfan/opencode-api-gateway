@@ -48,9 +48,8 @@ afterEach(() => {
 })
 
 describe("tier endpoints", () => {
-  test("a tier rejects the Responses API instead of sending a chat body", async () => {
-    // The Responses shape (`input`, `instructions`) is not a chat/completions body. Forwarding it
-    // produced a request the upstream always rejects, which read as "tier models are broken".
+  test("a tier serves the Responses API too", async () => {
+    // The gateway re-expresses the body for the mapped model, so a tier works on every base.
     const value = setup(1)
     const proxy = createProxy(deps(value, async () => sse()))
     const response = await proxy(
@@ -61,15 +60,16 @@ describe("tier endpoints", () => {
       }),
       { path: "/v1/responses", search: "" },
     )
-    expect(response.status).toBe(400)
-    expect(((await response.json()) as any).error.type).toBe("UnsupportedModel")
+    expect(response.status).toBe(200)
   })
 
   test("a tier rejects Gemini streaming instead of downgrading it", async () => {
     const value = setup(1)
     const fetcher: ProxyFetcher = async () => sse()
     const proxy = createProxy(deps(value, fetcher))
-    const path = "/google/v1beta/models/opus:streamGenerateContent"
+    // The tier path is what must refuse the downgrade, so it is addressed by tier name. The
+    // internal `/inference/*` path is a plain forwarder and keeps streaming as it always did.
+    const path = "/v1/models/opus:streamGenerateContent"
     // Reflect.construct because the node Request typings here reject the (url, init) overload.
     const googleRequest = Reflect.construct(globalThis.Request, [
       `http://127.0.0.1:9999${path}`,
@@ -81,6 +81,51 @@ describe("tier endpoints", () => {
     ]) as Request
     const response = await proxy(googleRequest, { path, search: "?alt=sse" })
     expect(response.status).toBe(400)
+  })
+
+  test("the removed Gemini prefix answers 404 instead of forwarding upstream", async () => {
+    const value = setup(1)
+    const seen: string[] = []
+    const proxy = createProxy(
+      deps(value, async (input) => {
+        seen.push((input as Request).url)
+        return sse()
+      }),
+    )
+    const path = "/google/v1beta/models/opus:generateContent"
+    const request = Reflect.construct(globalThis.Request, [
+      `http://127.0.0.1:9999${path}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": value.store.clientKey },
+        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }),
+      },
+    ]) as Request
+    const response = await proxy(request, { path, search: "" })
+    expect(response.status).toBe(404)
+    expect(seen).toEqual([])
+  })
+
+  test("an action the gateway does not serve is refused without touching an upstream", async () => {
+    const value = setup(1)
+    const seen: string[] = []
+    const proxy = createProxy(
+      deps(value, async (input) => {
+        seen.push((input as Request).url)
+        return sse()
+      }),
+    )
+    for (const path of ["/v1/embeddings", "/v1/completions", "/anthropic/v1/messages/count_tokens"]) {
+      const request = new Request(`http://127.0.0.1:9999${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
+        body: JSON.stringify({ model: "opus", input: "hi" }),
+      })
+      const response = await proxy(request, { path, search: "" })
+      expect(response.status).toBe(400)
+      expect(((await response.json()) as any).error.type).toBe("UnsupportedFeature")
+    }
+    expect(seen).toEqual([])
   })
 })
 

@@ -307,16 +307,20 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       }),
     )
     // The Google base carries the model in the path, so strength comes from the cell's own effort
-    // (default Medium -> "high"); the field shape is what this test guards.
+    // (default Medium -> "high"); the field shape is what this test guards. The public Gemini
+    // prefix is gone, so this goes through the internal path that still serves it.
     const googleRequest = Reflect.construct(globalThis.Request, [
-      "http://127.0.0.1:9999/google/v1beta/models/opus:generateContent",
+      "http://127.0.0.1:9999/inference/go/google/v1beta/models/deepseek-v4.1-flash:generateContent",
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": value.store.clientKey },
-        body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }),
+        body: JSON.stringify({ model: "opus", contents: [{ role: "user", parts: [{ text: "hi" }] }] }),
       },
     ]) as Request
-    const response = await proxy(googleRequest, { path: "/google/v1beta/models/opus:generateContent", search: "" })
+    const response = await proxy(googleRequest, {
+      path: "/inference/go/google/v1beta/models/deepseek-v4.1-flash:generateContent",
+      search: "",
+    })
     expect(response.status).toBe(200)
     const sent = JSON.parse(bodies[0]!)
     expect(sent.reasoning_effort).toBeUndefined()

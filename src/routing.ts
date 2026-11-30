@@ -29,11 +29,11 @@ const CC_ROUTES = [
   { local: "/inference/cc/anthropic/v1/models", protocol: "anthropic", path: "/provider/v1/models" },
 ] as const satisfies readonly { local: string; protocol: Protocol; path: string }[]
 
-// One public URL set. The model name decides which upstream handles the request.
+// One public URL set: the three endpoints a client may use. Gemini is not among them (the entry
+// lives on only as the internal `/inference/go/google/v1beta` path, which is not client-facing).
 const UNIFIED = [
   { base: "/v1", goBase: "/inference/go/openai/v1", protocol: "openai" },
   { base: "/anthropic/v1", goBase: "/inference/go/anthropic/v1", protocol: "anthropic" },
-  { base: "/google/v1beta", goBase: "/inference/go/google/v1beta", protocol: "google" },
 ] as const satisfies readonly { base: string; goBase: string; protocol: Protocol }[]
 
 export function routeFor(localPath: string, search: string, model?: string): Route | undefined {

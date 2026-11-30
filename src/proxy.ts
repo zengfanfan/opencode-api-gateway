@@ -27,7 +27,7 @@ import type { ResponseShape } from "./translate-response"
 import { translateBody } from "./translate-body"
 import { limitedFor, limitedResponse, noKeyResponse, unauthorized } from "./proxy-replies"
 import { UPSTREAM_IDS, UPSTREAM_LABELS, type UpstreamID } from "./upstream-id"
-import { parseTierModel, routeTier } from "./tier-route"
+import { parseTierModel, routeTier, unsupportedAction } from "./tier-route"
 import { modelListResponse, visibleTiers, type ModelListShape } from "./model-list"
 
 export const MAX_PROXY_BODY = 64 * 1024 * 1024
@@ -90,6 +90,26 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
     }
     const text = new TextDecoder().decode(original)
     const requested = modelOf(text, target.path)
+    // Whether the endpoint exists comes before which model was named: a removed public prefix is
+    // a 404 no matter what the body says, and an unlisted action is refused rather than being
+    // forwarded as a chat request. The internal prefixes are deliberately left alone.
+    const clientFacing = !target.path.startsWith("/inference/")
+    const route = routeFor(target.path, target.search, requested)
+    if (clientFacing && !route) {
+      return jsonResponse({ error: { type: "NotFound", message: "Not found" } }, 404)
+    }
+    // The public prefixes are wildcards, so an unlisted action would be forwarded as a chat
+    // request. The internal prefixes are deliberately left alone: they are the escape hatch for
+    // the actions the gateway does not re-express. Checked for both tier and plain requests.
+    if (clientFacing) {
+      const action = unsupportedAction(target.path)
+      if (action) {
+        return jsonResponse(
+          { error: { type: "UnsupportedFeature", message: `${action} is not supported by this gateway` } },
+          400,
+        )
+      }
+    }
     // A request either names one of our tiers (`opus`, plus the variant's effort in the body) or a
     // legacy model id.
     const parsed = parseTierModel(requested, bodyRecord(text))
@@ -122,7 +142,6 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
         },
       })
     }
-    const route = routeFor(target.path, target.search, requested)
     if (!route) {
       return jsonResponse(
         { error: { type: "UnsupportedModel", message: "This model cannot be used on this endpoint" } },
