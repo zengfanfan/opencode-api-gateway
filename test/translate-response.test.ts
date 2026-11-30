@@ -10,10 +10,17 @@ function streamOf(shape: Parameters<typeof sameShape> extends never ? never : { 
 }
 
 describe("response translation", () => {
-  test("same shape passes through untouched", () => {
+  test("same shape still goes through the IR", () => {
+    // The shape pair is still reported as same-shaped; only the body stops being forwarded as-is.
     expect(sameShape({ client: "openai", upstream: "openai" })).toBe(true)
-    const body = { choices: [{ message: { content: "hi" } }] }
-    expect(translateResponseBody({ client: "openai", upstream: "openai" }, body)).toBe(body)
+    const body = {
+      choices: [{ message: { role: "assistant", content: "hi" } }],
+      system_fingerprint: "upstream-only",
+    }
+    const translated = translateResponseBody({ client: "openai", upstream: "openai" }, body)
+    // Rebuilt from the IR, so an upstream-only field cannot ride along.
+    expect(translated?.system_fingerprint).toBeUndefined()
+    expect((translated?.choices as any[])[0].message.content).toBe("hi")
     const translator = new StreamTranslator({ client: "openai", upstream: "openai" })
     expect(translator.translate({ data: "{}" })).toBe("")
   })

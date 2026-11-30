@@ -60,8 +60,12 @@ describe("translated streams over the wire", () => {
     expect(text.match(/\[DONE\]/g)?.length ?? 0).toBe(1)
   })
 
-  test("a same-shape stream is passed through byte for byte", async () => {
-    const raw = 'data: {"choices":[{"index":0,"delta":{"content":"X"}}]}\n\n'
-    expect(await delivered(raw, { client: "openai", upstream: "openai" })).toBe(raw)
+  test("a same-shape stream is still normalized, not forwarded byte for byte", async () => {
+    const raw = 'data: {"choices":[{"index":0,"delta":{"content":"X"},"system_fingerprint":"upstream-only"}]}\n\n'
+    const text = await delivered(raw, { client: "openai", upstream: "openai" })
+    // The content survives; the upstream-only field does not.
+    expect(text).toContain('"content":"X"')
+    expect(text).not.toContain("system_fingerprint")
+    expect(text.match(/\[DONE\]/g)?.length ?? 0).toBe(1)
   })
 })

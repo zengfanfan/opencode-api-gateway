@@ -40,7 +40,8 @@ export function sameShape(shape: ResponseShape): boolean {
 /** Converts one complete (non-streamed) response body. Returns undefined when it cannot be read. */
 export function translateResponseBody(shape: ResponseShape, value: unknown): Record<string, unknown> | undefined {
   if (!isRecord(value)) return undefined
-  if (sameShape(shape)) return value
+  // Always round-trip, even for the same shape: the client must never receive a field the gateway
+  // did not choose to forward. Returning the upstream object as-is was the response-side leak.
   const reply = readReply(shape.upstream, value)
   if (!reply) return undefined
   return shape.client === "openai" ? writeOpenAI(reply) : shape.client === "anthropic" ? writeAnthropic(reply) : writeGoogle(reply)
@@ -259,7 +260,9 @@ export class StreamTranslator {
 
   constructor(shape: ResponseShape) {
     this.shape = shape
-    this.translating = !sameShape(shape)
+    // Always translating: the client's own vocabulary is re-emitted from the IR even when the
+    // upstream already speaks it, so no upstream-only event reaches the client untouched.
+    this.translating = true
   }
 
   /** Events every Anthropic client needs before the first delta. */

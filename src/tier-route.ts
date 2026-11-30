@@ -226,8 +226,9 @@ const GO_BASES: Record<ChatProtocol, string> = {
 
 /**
  * Writes the mapped model, its effort and the body in the shape the upstream model accepts.
- * The client may have used any of the three bases, so the request is normalized first and then
- * rendered for the target: that is what makes one tier cell usable from every base.
+ * The client may have used any of the three bases, so the request is always normalized first and
+ * then rendered for the target — including when both shapes happen to be the same. Skipping the
+ * round trip on the same shape is what let arbitrary client fields reach the upstream.
  */
 function rewriteTierBody(
   text: string,
@@ -239,16 +240,6 @@ function rewriteTierBody(
   try {
     const value = JSON.parse(text)
     if (!isRecord(value)) return new Uint8Array()
-    if (clientProtocol === upstreamProtocol) {
-      // Same shape: keep every field the client sent (verbatim extras included) and only swap the
-      // model, the effort and, for Gemini, the model segment that lives in the URL.
-      const copy: Record<string, unknown> = { ...value, model }
-      delete copy.reasoning_effort
-      delete copy.thinking
-      delete copy.output_config
-      applyEffort(copy, effort, upstreamProtocol)
-      return new TextEncoder().encode(JSON.stringify(copy))
-    }
     const request = parseChatRequest(clientProtocol, value, effort)
     if (!request) return new Uint8Array()
     const rendered = renderChatRequest(upstreamProtocol, { ...request, model, effort })

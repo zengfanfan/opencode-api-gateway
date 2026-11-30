@@ -74,7 +74,9 @@ export function committedStream(input: CommittedStreamInput): ReadableStream<Uin
   const idleMs = input.idleTimeoutMs
   const encoder = new TextEncoder()
   const shape = input.shape
-  const translating = shape !== undefined && !sameShape(shape)
+  // The translator always runs: a same-shape stream is re-emitted through the IR rather than
+  // forwarded verbatim, so upstream-only fields cannot reach the client.
+  const translating = shape !== undefined
   const translator = translating && shape ? new StreamTranslator(shape) : undefined
   // Errors must reach the caller in the caller's own vocabulary, which is not always the
   // upstream's: a translated stream that emits the upstream's error shape cannot be parsed.

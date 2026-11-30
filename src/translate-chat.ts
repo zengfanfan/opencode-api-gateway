@@ -8,8 +8,9 @@
  * other models only on `/chat/completions`. A tier may map either kind on any base.
  */
 import { isRecord } from "./protocols"
+import { parseResponses, renderResponses } from "./translate-responses"
 
-export type ChatProtocol = "openai" | "anthropic" | "google"
+export type ChatProtocol = "openai" | "anthropic" | "google" | "responses"
 
 export type ContentPart =
   | { type: "text"; text: string }
@@ -54,7 +55,13 @@ export function parseChatRequest(
 ): ChatRequest | undefined {
   if (!isRecord(value)) return undefined
   const parsed =
-    protocol === "openai" ? parseOpenAI(value) : protocol === "anthropic" ? parseAnthropic(value) : parseGoogle(value)
+    protocol === "openai"
+      ? parseOpenAI(value)
+      : protocol === "anthropic"
+        ? parseAnthropic(value)
+        : protocol === "responses"
+          ? parseResponses(value)
+          : parseGoogle(value)
   return parsed ? { ...parsed, effort, stream: value.stream === true } : undefined
 }
 
@@ -205,6 +212,7 @@ function parseGoogle(value: Record<string, unknown>): ParsedRequest | undefined 
 export function renderChatRequest(protocol: ChatProtocol, request: ChatRequest): Record<string, unknown> {
   if (protocol === "openai") return renderOpenAI(request)
   if (protocol === "anthropic") return renderAnthropic(request)
+  if (protocol === "responses") return renderResponses(request)
   return renderGoogle(request)
 }
 
