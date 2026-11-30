@@ -16,6 +16,7 @@ import {
 } from "./protocols"
 import type { Route, ProxyTarget } from "./routing"
 import { ccLocalID, type CcModel } from "./catalog"
+import type { GoModel } from "./go-catalog"
 import { routeFor } from "./routing"
 import { resolveCcTarget } from "./cc-target"
 import { buildUpstreamRequest, readLimited, responseHeaders } from "./upstream"
@@ -40,6 +41,8 @@ export interface ProxyDeps {
   config: Config
   pollers: Record<UpstreamID, UsagePoller>
   ccModels: () => readonly CcModel[]
+  /** The Go model declarations. Absent, or empty, means no Go model can be routed. */
+  goCatalog?: () => readonly GoModel[]
   fetcher?: ProxyFetcher
 }
 

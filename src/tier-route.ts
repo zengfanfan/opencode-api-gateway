@@ -121,7 +121,10 @@ export async function routeTier(
     const mapped = tierModelFor(slot, upstream)
     if (!mapped) continue
     const upstreamModel = mapped.id!
-    let upstreamProtocol = clientProtocol
+    // The mapped model's own declaration decides the upstream endpoint; the client's URL only
+    // decides the shape it speaks back. For Go there is no other source for that declaration than
+    // the catalog, so a model with no usable declaration is skipped rather than guessed at.
+    let upstreamProtocol: ChatProtocol
     if (upstream === "cc") {
       const entry = catalog.find((model) => model.id === upstreamModel)
       if (!entry) {
@@ -131,6 +134,19 @@ export async function routeTier(
       const required = ccProtocolFor(entry.endpoints)
       if (!required) {
         lastUnsupported = `${upstreamModel} cannot be called by this gateway`
+        continue
+      }
+      upstreamProtocol = required
+    } else {
+      const entry = context.deps.goCatalog?.().find((model) => model.id === upstreamModel)
+      if (!entry) {
+        // No Go catalog means no declaration, and guessing one would be capability probing.
+        lastUnsupported = `${upstreamModel} has no API declaration`
+        continue
+      }
+      const required = goProtocolFor(entry.apis)
+      if (!required) {
+        lastUnsupported = `${upstreamModel} declares no usable API`
         continue
       }
       upstreamProtocol = required
@@ -211,6 +227,23 @@ export function unsupportedAction(path: string): string | undefined {
   if (path.endsWith("/embeddings")) return "the embeddings API"
   if (path.endsWith("/completions")) return "the legacy completions API"
   return "this endpoint"
+}
+
+/**
+ * The protocol a Go model must be called with, from its declared API names. Ordered so a model
+ * that declares several always resolves to the same one: a request must not pick a different
+ * endpoint depending on which one happened to be listed first.
+ */
+export function goProtocolFor(apis: readonly string[]): ChatProtocol | undefined {
+  if (apis.includes("messages")) return "anthropic"
+  if (apis.includes("chat-completions")) return "openai"
+  if (apis.includes("generate-content")) return "google"
+  return undefined
+}
+
+/** Whether a Go model declares any API this gateway can speak. */
+export function goCallable(apis: readonly string[]): boolean {
+  return goProtocolFor(apis) !== undefined
 }
 
 /** The upstream endpoint for one shape, resolved without consulting the client's own URL. */

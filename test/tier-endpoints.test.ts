@@ -36,6 +36,8 @@ function deps(value: ReturnType<typeof setup>, fetcher: ProxyFetcher): ProxyDeps
     pollers,
     // A cell mapped to a Command Code model is only attempted when the catalog knows that model.
     ccModels: () => [{ id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek", contextLength: 1, endpoints: ["/chat/completions"], created: 1 }],
+    // Same for Go: the cell is only attempted when the model declares an API we can speak.
+    goCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }],
     fetcher,
   }
 }

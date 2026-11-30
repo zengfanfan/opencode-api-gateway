@@ -8,12 +8,33 @@ import { Pool } from "../src/pool"
 import { Store } from "../src/store"
 import { createProxy, type ProxyDeps, type ProxyFetcher } from "../src/proxy"
 import { parseTierModel } from "../src/tier-route"
+import type { GoModel } from "../src/go-catalog"
 
 const directories: string[] = []
 const stores: Store[] = []
 
 const ccCatalog = [
   { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextLength: 1, endpoints: ["/chat/completions"], created: 1 },
+]
+
+/**
+ * Go declarations for the tests. Every model is listed with the API it really declares; a test
+ * that needs a different one overrides this rather than relying on a coincidence.
+ */
+const goCatalog: GoModel[] = [
+  { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", apis: ["chat-completions"] },
+  { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", apis: ["messages"] },
+  { id: "gemini-4-argon", name: "Gemini 4 Argon", apis: ["generate-content", "interactions"] },
+]
+
+/** The same cell, declared as a model that only answers on `/messages`. */
+const messagesOnly: GoModel[] = [
+  { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", apis: ["messages"] },
+]
+
+/** The same cell, declared as a Gemini-only model. */
+const geminiOnly: GoModel[] = [
+  { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", apis: ["generate-content"] },
 ]
 
 interface Setup {
@@ -45,13 +66,17 @@ const pollers = {
   cc: { scheduleRefresh: () => undefined },
 } as unknown as ProxyDeps["pollers"]
 
-function deps(setupValue: Setup, fetcher: ProxyFetcher): ProxyDeps {
+function deps(setupValue: Setup, fetcher: ProxyFetcher, goModels: readonly GoModel[] = goCatalog): ProxyDeps {
   return {
     store: setupValue.store,
     pools: { go: setupValue.goPool, cc: setupValue.ccPool },
     config: setupValue.config,
     pollers,
     ccModels: () => ccCatalog,
+    // A Go half is only attempted when the model declares an API this gateway can speak. The
+    // default cell maps an OpenAI-style model, so that is what the stub declares; a test that
+    // exercises another shape passes its own table.
+    goCatalog: () => goModels,
     fetcher,
   }
 }
@@ -277,7 +302,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       deps(value, async (input) => {
         bodies.push(await (input as Request).text())
         return new Response('data: {"type":"message_stop"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } })
-      }),
+      }, messagesOnly),
     )
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
       method: "POST",
@@ -304,7 +329,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         urls.push((input as Request).url)
         bodies.push(await (input as Request).text())
         return new Response("{}", { status: 200, headers: { "content-type": "application/json" } })
-      }),
+      }, geminiOnly),
     )
     // The Google base carries the model in the path, so strength comes from the cell's own effort
     // (default Medium -> "high"); the field shape is what this test guards. The public Gemini
@@ -358,7 +383,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       deps(value, async (input) => {
         bodies.push(await (input as Request).text())
         return new Response('data: {"type":"message_stop"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } })
-      }),
+      }, messagesOnly),
     )
     value.store.tiers.opus.high.go.effort = null
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
@@ -381,7 +406,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       deps(value, async (input) => {
         bodies.push(await (input as Request).text())
         return new Response('data: {"type":"message_stop"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } })
-      }),
+      }, messagesOnly),
     )
     value.store.tiers.opus.high.go.effort = "thinking"
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
