@@ -11,6 +11,7 @@ import { createProxy } from "./proxy"
 import { createProviderTransform, GATEWAY_ID } from "./provider"
 import { createClientKeyHook } from "./client-key"
 import { CcCatalog, emptyCatalogView } from "./catalog"
+import { GoCatalog } from "./go-catalog"
 import type { AdminContext } from "./admin"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
 import type { TimerHandle } from "./clock"
@@ -60,6 +61,8 @@ interface GlobalState {
   /** One registration set per OpenCode location; reloading one location must not drop another. */
   registrations: Map<string, Registrations>
   catalog?: CcCatalog
+  /** The Go model declarations, kept parallel to the catalog above. */
+  goCatalog?: GoCatalog
   activePort?: number
   activeStoreKey?: string
   providerStatuses: Map<number, ProviderStatus>
@@ -132,6 +135,8 @@ export async function resetLifecycleForTests(): Promise<void> {
   }
   state.catalog?.stop()
   state.catalog = undefined
+  state.goCatalog?.stop()
+  state.goCatalog = undefined
   for (const item of state.registrations.values()) {
     await item.transform.dispose().catch(() => undefined)
     await item.hook.dispose().catch(() => undefined)
@@ -229,6 +234,7 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
         config,
         pollers,
         ccModels: () => state.catalog?.current() ?? [],
+        goCatalog: () => state.goCatalog?.current() ?? [],
       }),
     })
     serverState.gateway = gateway
@@ -350,6 +356,8 @@ function releaseContext(ctx: Context): void {
   if (state.registrations.size === 0) {
     state.catalog?.stop()
     state.catalog = undefined
+    state.goCatalog?.stop()
+    state.goCatalog = undefined
   }
   void item.transform.dispose().catch(() => undefined)
   void item.hook.dispose().catch(() => undefined)
@@ -424,6 +432,15 @@ async function ensureRegistrationsNow(ctx: Context): Promise<void> {
   if (!state.catalog) {
     state.catalog = new CcCatalog({ notify: () => onCatalogUpdate(state) })
     state.catalog.start()
+  }
+  if (!state.goCatalog) {
+    // The key is read at refresh time, so rotating it needs no restart. A store with no Go key
+    // simply never fetches: the catalog stays empty and the Go halves are skipped.
+    state.goCatalog = new GoCatalog({
+      key: () => getState().stores.get(getState().activeStoreKey ?? "")?.store.keysFor("go")[0]?.key,
+      notify: () => onCatalogUpdate(state),
+    })
+    state.goCatalog.start()
   }
 }
 
@@ -500,6 +517,7 @@ function startWatchdog(serverState: ServerState): void {
             config: serverState.config,
             pollers: serverState.pollers,
             ccModels: () => state.catalog?.current() ?? [],
+            goCatalog: () => state.goCatalog?.current() ?? [],
           }),
         })
         serverState.gateway = gateway
