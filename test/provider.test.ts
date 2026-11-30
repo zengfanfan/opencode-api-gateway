@@ -129,6 +129,11 @@ function run(store: Store, port = 19891): { added: Array<{ info: any; models: an
     setStatus: () => undefined,
     catalog: () => ccCatalog,
     catalogStatus: () => ({ models: ccCatalog.length, fetchedAt: 1, error: null, stale: false }),
+    // Both test models really are Go models, so a Go declaration is what makes them offerable.
+    goCatalog: () => [
+      { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", apis: ["chat-completions"] },
+      { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", apis: ["messages"] },
+    ],
   })
   transform(stub.editor)
   return stub
@@ -187,6 +192,7 @@ describe("provider transform", () => {
         status = value
       },
       catalog: () => ccCatalog,
+      goCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
       catalogStatus: () => ({ models: ccCatalog.length, fetchedAt: 1, error: null, stale: false }),
     })(stub.editor)
     // Sorted by the label the page shows, so the dropdown is not in registry order.
@@ -223,6 +229,7 @@ describe("provider transform", () => {
         status = value
       },
       catalog: () => ccCatalog,
+      goCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
       catalogStatus: () => ({ models: ccCatalog.length, fetchedAt: 1, error: null, stale: false }),
     })(stub.editor)
     const haiku = status.models.go.find((item: any) => item.id === "claude-haiku-5-5")
@@ -267,6 +274,7 @@ describe("provider transform", () => {
         status = value
       },
       catalog: () => ccCatalog,
+      goCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
       catalogStatus: () => ({ models: ccCatalog.length, fetchedAt: 1, error: null, stale: false }),
     })(stub.editor)
     const haiku = status.models.go.find((item: any) => item.id === "claude-haiku-5-5")

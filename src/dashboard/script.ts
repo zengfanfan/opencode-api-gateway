@@ -85,6 +85,14 @@ export const scriptJs = `(() => {
       option.textContent = model.label;
       select.append(option);
     }
+    // A saved model that is no longer offered must stay visible. Dropping it here selected "(off)"
+    // and the next save in that row wrote null, silently erasing the user's choice.
+    if (selected && !(catalog[upstream] || []).some((model) => model.id === selected)) {
+      const option = document.createElement("option");
+      option.value = selected;
+      option.textContent = selected + " (not listed)";
+      select.append(option);
+    }
     select.value = selected || "";
     return select;
   }
@@ -102,7 +110,15 @@ export const scriptJs = `(() => {
       option.value = "";
       option.textContent = "none";
       select.append(option);
-      select.value = "";
+      // The model may have been filtered out of the dropdown, which leaves no effort list. The
+      // stored effort still has to survive: the same rule as the model select above.
+      if (selected) {
+        const kept = document.createElement("option");
+        kept.value = selected;
+        kept.textContent = selected + " (not listed)";
+        select.append(kept);
+      }
+      select.value = selected || "";
       return;
     }
     for (const effort of efforts) {

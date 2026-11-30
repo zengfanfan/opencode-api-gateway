@@ -2,6 +2,8 @@ import type { Model } from "../../../schema/src/model"
 import type { Provider } from "../../../schema/src/provider"
 import type { ProviderEditor } from "@opencode/plugin/promise/provider"
 import type { CcModel } from "./catalog"
+import type { GoModel } from "./go-catalog"
+import { tierUsable, modelUsable } from "./visibility"
 import type { Store } from "./store"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
 import {
@@ -33,6 +35,8 @@ export interface ProviderDeps {
   status(port: number | undefined): ProviderStatus
   setStatus(port: number | undefined, status: ProviderStatus): void
   catalog(): readonly CcModel[]
+  /** The Go model declarations. Absent means no filter is applied yet. */
+  goCatalog?(): readonly GoModel[]
   catalogStatus(): import("./catalog").CatalogView
 }
 
@@ -77,9 +81,18 @@ export function createProviderTransform(deps: ProviderDeps) {
     const tiers = store.tiers
     // OpenCode already knows every model and the efforts each accepts, for both providers. Reading
     // them from the editor keeps the page's choices exactly what OpenCode would actually send.
+    // A model whose declaration says the gateway cannot call it is filtered out; while a catalog
+    // is still cold nothing is filtered, so a slow start cannot empty the page.
+    const goDeclarations = deps.goCatalog?.() ?? []
+    const ccDeclarations = deps.catalog()
+    const declarations = {
+      go: goDeclarations,
+      cc: ccDeclarations,
+      ready: goDeclarations.length > 0 || ccDeclarations.length > 0,
+    }
     status.models = {
-      go: modelsOf(source?.models),
-      cc: modelsOf(editor.get("commandcode")?.models),
+      go: modelsOf(source?.models, (id) => !declarations.ready || modelUsable("go", id, declarations)),
+      cc: modelsOf(editor.get("commandcode")?.models, (id) => !declarations.ready || modelUsable("cc", id, declarations)),
     }
     if (port === undefined) {
       status.error = "No active gateway port"
@@ -94,11 +107,10 @@ export function createProviderTransform(deps: ProviderDeps) {
     const models: Model.Info[] = []
     for (const tier of TIER_IDS) {
       const variants = tierVariants(tiers, tier)
-      const anyUpstream = STRENGTH_IDS.some(
-        (strength) => tiers[tier][strength].go.id || tiers[tier][strength].cc.id,
-      )
-      if (!anyUpstream) {
-        skipped.push(`${TIER_LABELS[tier]} (no upstream)`)
+      // The model selector and the HTTP list answer the same question, so they answer it the
+      // same way: a tier is offered only when a mapped model declares an API we can speak.
+      if (!tierUsable(tier, tiers, declarations)) {
+        skipped.push(`${TIER_LABELS[tier]} (not usable)`)
         continue
       }
       if (used.has(tier)) continue
@@ -161,6 +173,7 @@ function tierVariants(tiers: TierTable, tier: TierID): Model.Variant[] {
 /** Chat models of one OpenCode provider, with the efforts each accepts. */
 function modelsOf(
   models: ReadonlyMap<string, Model.Info> | undefined,
+  usable: (id: string) => boolean,
 ): Array<{ id: string; label: string; efforts: string[] }> {
   if (!models) return []
   return [...models]
@@ -169,6 +182,9 @@ function modelsOf(
         ? [{ id, label: model.name || id, efforts: effortsOf(model.variants) }]
         : [],
     )
+    // A model whose catalog entry declares no API the gateway can speak cannot be called, so it
+    // must not be offered. The `usable` predicate decides that once the catalogs are known.
+    .filter((model) => usable(model.id))
     // A registry map has no meaningful order, so sort by the label the page actually shows.
     // Comparing on the id as a tie-break keeps duplicates and same-named models stable.
     .sort((left, right) => left.label.localeCompare(right.label, undefined, { sensitivity: "base" }) || left.id.localeCompare(right.id))

@@ -29,7 +29,9 @@ import { translateBody } from "./translate-body"
 import { limitedFor, limitedResponse, noKeyResponse, unauthorized } from "./proxy-replies"
 import { UPSTREAM_IDS, UPSTREAM_LABELS, type UpstreamID } from "./upstream-id"
 import { parseTierModel, routeTier, unsupportedAction } from "./tier-route"
-import { modelListResponse, visibleTiers, type ModelListShape } from "./model-list"
+import { modelListResponse, type ModelListShape } from "./model-list"
+import { TIER_DISPLAY } from "./tiers"
+import { usableTiers } from "./visibility"
 
 export const MAX_PROXY_BODY = 64 * 1024 * 1024
 export const MAX_NON_STREAM_BODY = 64 * 1024 * 1024
@@ -79,7 +81,13 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
     // vendor models the IR exists to hide. The internal `/inference/*` model paths still forward.
     const listed = modelListShape(target.path)
     if (listed && request.method === "GET") {
-      const body = modelListResponse({ shape: listed.shape, id: listed.id, ids: visibleTiers(deps.store.tiers, () => true) })
+      const declarations = {
+        go: deps.goCatalog?.() ?? [],
+        cc: deps.ccModels?.() ?? [],
+        ready: (deps.goCatalog?.() ?? []).length > 0 || (deps.ccModels?.() ?? []).length > 0,
+      }
+      const ids = usableTiers(deps.store.tiers, declarations, TIER_DISPLAY)
+      const body = modelListResponse({ shape: listed.shape, id: listed.id, ids })
       if (!body) return jsonResponse({ error: { type: "NotFound", message: "No such model" } }, 404)
       return jsonResponse(body)
     }

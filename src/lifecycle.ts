@@ -417,6 +417,7 @@ async function ensureRegistrationsNow(ctx: Context): Promise<void> {
     status: (port) => getState().providerStatuses.get(port ?? -1) ?? emptyProviderStatus(),
     setStatus: (port, status) => getState().providerStatuses.set(port ?? -1, status),
     catalog: () => getState().catalog?.current() ?? [],
+    goCatalog: () => getState().goCatalog?.current() ?? [],
     catalogStatus: () => getState().catalog?.status() ?? emptyCatalogView(),
   })
   const hook = createClientKeyHook({
