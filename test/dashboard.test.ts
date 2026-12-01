@@ -63,6 +63,44 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     expect(page.values[1]).toBe("")
   })
 
+  test("a saved model the catalog no longer offers stays selected", async () => {
+    // Requirement A5.2. Dropping it selected "(off)", and the next save in that row wrote null,
+    // silently erasing what the user had chosen.
+    const page = new StubDocument()
+    const fixture = configFixture()
+    fixture.tiers.opus.low.go = { id: "removed-model", effort: "high" } as never
+    await withStubDom(page, fixture)
+    const [goSelect] = page.options
+    expect(goSelect).toContain("removed-model")
+    // And it is still the selected value, not the empty option.
+    expect(page.values[0]).toBe("removed-model")
+    expect(page.selectTexts).toContain("removed-model (not listed)")
+  })
+
+  test("a saved effort the model no longer lists stays selected", async () => {
+    // Same rule one level down: the model is still offered, but its effort list changed.
+    const page = new StubDocument()
+    const fixture = configFixture()
+    fixture.tiers.opus.low.go = { id: "deepseek-v4.1-flash", effort: "xhigh" } as never
+    await withStubDom(page, fixture)
+    const [, goEffort] = page.options
+    expect(goEffort).toContain("xhigh")
+    expect(page.values[1]).toBe("xhigh")
+    expect(page.selectTexts).toContain("xhigh (not listed)")
+  })
+
+  test("a saved effort survives when its model has no effort list at all", async () => {
+    // The model was filtered out of the dropdown, so the effort select gets no choices. The stored
+    // effort still has to be kept: this is the combination that silently reset a row before.
+    const page = new StubDocument()
+    const fixture = configFixture()
+    fixture.tiers.opus.low.go = { id: "removed-model", effort: "high" } as never
+    await withStubDom(page, fixture)
+    const [, goEffort] = page.options
+    expect(goEffort).toContain("high")
+    expect(page.values[1]).toBe("high")
+  })
+
   test("the page is split into a Home tab and a Config tab", async () => {
     const page = new StubDocument()
     await withStubDom(page, configFixture())

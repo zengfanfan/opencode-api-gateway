@@ -1,49 +1,65 @@
 import { describe, expect, test } from "bun:test"
-import { anthropicModelList, openAIModelList, visibleTiers } from "../src/model-list"
-import { defaultTiers, type TierTable } from "../src/tiers"
+import { anthropicModel, anthropicModelList, openAIModel, openAIModelList } from "../src/model-list"
 
-/** A table with every cell off, so a test can switch on exactly what it needs. */
-function emptyTiers(): TierTable {
-  const table = defaultTiers()
-  for (const tier of ["opus", "sonnet", "haiku"] as const) {
-    for (const strength of ["low", "medium", "high"] as const) {
-      table[tier][strength] = { go: { id: null, effort: null }, cc: { id: null, effort: null } }
+// Which tiers appear is decided in visibility.ts and tested there. This module only renders the
+// tiers it is handed, so these checks are about the wire shape and about not leaking upstream ids.
+
+const ids = ["haiku", "sonnet", "opus"] as const
+
+describe("the OpenAI model list", () => {
+  test("renders one entry per tier, in the order given", () => {
+    const data = openAIModelList(ids).data as Array<{ id: string; object: string; name: string }>
+    expect(data.map((item) => item.id)).toEqual(["haiku", "sonnet", "opus"])
+    expect(data.every((item) => item.object === "model")).toBe(true)
+    expect(data[0]!.name).toBe("Haiku")
+  })
+
+  test("an empty list is still a list", () => {
+    expect(openAIModelList([])).toEqual({ object: "list", data: [] })
+  })
+
+  test("a single tier renders the same entry as the list", () => {
+    const single = openAIModel("opus", ids)
+    const fromList = (openAIModelList(ids).data as Array<Record<string, unknown>>)[2]
+    expect(single).toEqual(fromList)
+  })
+
+  test("an id that is not a tier is not rendered", () => {
+    // Rendering it would let an upstream model name reach a client that asked for a tier.
+    expect(openAIModel("deepseek-v4.1-flash", ids)).toBeUndefined()
+    expect(openAIModel("cc-deepseek-deepseek-v4.1-flash", ids)).toBeUndefined()
+  })
+})
+
+describe("the Anthropic model list", () => {
+  test("renders the same tiers in its own shape", () => {
+    const body = anthropicModelList(ids)
+    const data = body.data as Array<{ id: string; type: string; display_name: string }>
+    expect(data.map((item) => item.id)).toEqual(["haiku", "sonnet", "opus"])
+    expect(data.every((item) => item.type === "model")).toBe(true)
+    expect(data[0]!.display_name).toBe("Haiku")
+    expect(body.first_id).toBe("haiku")
+    expect(body.last_id).toBe("opus")
+    expect(body.has_more).toBe(false)
+  })
+
+  test("an empty list reports no bounds", () => {
+    expect(anthropicModelList([])).toMatchObject({ data: [], first_id: null, last_id: null })
+  })
+
+  test("an id that is not a tier is not rendered", () => {
+    expect(anthropicModel("deepseek-v4.1-flash", ids)).toBeUndefined()
+  })
+})
+
+describe("what a client must never see", () => {
+  test("no upstream model id or cc- prefix appears in either shape", () => {
+    const openai = JSON.stringify(openAIModelList(ids))
+    const anthropic = JSON.stringify(anthropicModelList(ids))
+    for (const body of [openai, anthropic]) {
+      expect(body).not.toContain("deepseek")
+      expect(body).not.toContain("cc-")
+      expect(body).not.toContain("claude")
     }
-  }
-  return table
-}
-
-describe("the client-visible model list", () => {
-  test("only the configured tiers appear, cheapest first", () => {
-    const tiers = emptyTiers()
-    tiers.opus.high.go = { id: "claude-haiku-5-5", effort: "max" }
-    tiers.haiku.low.go = { id: "deepseek-v4.1-flash", effort: "low" }
-    expect(visibleTiers(tiers, () => true)).toEqual(["haiku", "opus"])
-  })
-
-  test("a tier with no model in any strength is hidden", () => {
-    const tiers = emptyTiers()
-    tiers.sonnet.medium.cc = { id: "deepseek/deepseek-v4.1-flash", effort: "high" }
-    expect(visibleTiers(tiers, () => true)).toEqual(["sonnet"])
-  })
-
-  test("an upstream model id never reaches the client", () => {
-    const tiers = emptyTiers()
-    tiers.opus.high.go = { id: "claude-haiku-5-5", effort: "max" }
-    const body = JSON.stringify(openAIModelList(visibleTiers(tiers, () => true)))
-    expect(body).toContain('"id":"opus"')
-    expect(body).not.toContain("claude-haiku-5-5")
-    expect(body).not.toContain("cc-")
-  })
-
-  test("both shapes list the same tiers", () => {
-    const tiers = emptyTiers()
-    tiers.opus.low.go = { id: "m", effort: null }
-    tiers.sonnet.low.go = { id: "m", effort: null }
-    const ids = visibleTiers(tiers, () => true)
-    const openai = openAIModelList(ids).data as Array<{ id: string }>
-    const anthropic = anthropicModelList(ids).data as Array<{ id: string }>
-    expect(openai.map((item) => item.id)).toEqual(anthropic.map((item) => item.id))
-    expect(openai.map((item) => item.id)).toEqual(["sonnet", "opus"])
   })
 })
