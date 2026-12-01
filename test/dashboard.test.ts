@@ -63,8 +63,7 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     expect(page.values[1]).toBe("")
   })
 
-  test("a saved model the catalog no longer offers stays selected", async () => {
-    // Requirement A5.2. Dropping it selected "(off)", and the next save in that row wrote null,
+  test("a saved model the catalog no longer offers stays selected", async () => {    // Requirement A5.2. Dropping it selected "(off)", and the next save in that row wrote null,
     // silently erasing what the user had chosen.
     const page = new StubDocument()
     const fixture = configFixture()
@@ -99,6 +98,46 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     const [, goEffort] = page.options
     expect(goEffort).toContain("high")
     expect(page.values[1]).toBe("high")
+  })
+
+  test("the up arrow moves a key past one from the other endpoint", async () => {
+    // The Config list shows both pools in one list, so with one key per pool the only possible
+    // move is across them. Reordering inside a single pool made every arrow and drag a no-op.
+    const page = new StubDocument()
+    const keys = [
+      { id: "g1", label: "Go #1", masked: "oc_•••", upstream: "go", status: "ok", order: 0 },
+      { id: "c1", label: "CC #1", masked: "cmd_•••", upstream: "cc", status: "ok", order: 1 },
+    ]
+    await withStubDom(page, configFixture(), keys, async () => {
+      const arrows = page.buttons().filter((button) => button.textContent === "↑")
+      expect(arrows).toHaveLength(2)
+      arrows[1]!.click()
+      await Bun.sleep(50)
+    })
+    const posted = page.calls.filter((call) => call.url.endsWith("/admin/keys/order")).at(-1)
+    expect(posted).toBeDefined()
+    // No `upstream` field: the whole list is being reordered, not one pool inside it.
+    expect(JSON.parse(posted!.body!)).toEqual({ ids: ["c1", "g1"] })
+  })
+
+  test("dragging a key onto one from the other endpoint reorders them", async () => {
+    const page = new StubDocument()
+    const keys = [
+      { id: "g1", label: "Go #1", masked: "oc_•••", upstream: "go", status: "ok", order: 0 },
+      { id: "c1", label: "CC #1", masked: "cmd_•••", upstream: "cc", status: "ok", order: 1 },
+    ]
+    await withStubDom(page, configFixture(), keys, async () => {
+      const rows = page.node("keyList").children
+      expect(rows).toHaveLength(2)
+      // Drag the Go row onto the Command Code row: the two pools are one list on this page.
+      const dataTransfer = { effectAllowed: "", dropEffect: "", setData: () => undefined }
+      rows[0]!.dispatch("dragstart", { dataTransfer })
+      rows[1]!.dispatch("drop", { preventDefault: () => undefined, dataTransfer })
+      await Bun.sleep(50)
+    })
+    const posted = page.calls.filter((call) => call.url.endsWith("/admin/keys/order")).at(-1)
+    expect(posted).toBeDefined()
+    expect(JSON.parse(posted!.body!)).toEqual({ ids: ["c1", "g1"] })
   })
 
   test("the page is split into a Home tab and a Config tab", async () => {
@@ -206,7 +245,12 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
 })
 
 /** Runs the real dashboard script against a stub DOM and a fixed config, then restores globals. */
-async function withStubDom(page: StubDocument, fixture: ReturnType<typeof configFixture>): Promise<void> {
+async function withStubDom(
+  page: StubDocument,
+  fixture: ReturnType<typeof configFixture>,
+  keys: unknown[] = [],
+  during?: () => Promise<void>,
+): Promise<void> {
   const scope = globalThis as unknown as Record<string, unknown>
   const saved = {
     document: scope.document,
@@ -218,9 +262,10 @@ async function withStubDom(page: StubDocument, fixture: ReturnType<typeof config
   scope.document = page
   scope.location = { pathname: "/", search: "", hash: "" }
   scope.history = { replaceState: () => undefined }
-  scope.fetch = async (url: string) => {
+  scope.fetch = async (url: string, init?: { body?: unknown }) => {
+    page.calls.push({ url, body: typeof init?.body === "string" ? init.body : undefined })
     const body = url.endsWith("/usage")
-      ? { updatedAt: 0, keys: [], combined: { rolling: null, weekly: null, monthly: null } }
+      ? { updatedAt: 0, keys, combined: { rolling: null, weekly: null, monthly: null } }
       : fixture
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
   }
@@ -228,6 +273,9 @@ async function withStubDom(page: StubDocument, fixture: ReturnType<typeof config
   try {
     new Function(scriptJs)()
     await Bun.sleep(100)
+    // Interaction happens while the stub document is still installed: the script's handlers are
+    // async and touch `document` again after their fetch resolves.
+    await during?.()
   } finally {
     scope.document = saved.document
     scope.fetch = saved.fetch
@@ -271,6 +319,8 @@ function configFixture() {  return {
 /** Minimal DOM: enough for the dashboard script, and it records the options each select got. */
 class StubDocument {
   readonly selects: StubNode[] = []
+  /** Every fetch the script made, so a test can assert on what it asked the admin API for. */
+  readonly calls: Array<{ url: string; body?: string }> = []
   readonly #nodes = new Map<string, StubNode>()
 
   node(id: string): StubNode {
@@ -338,6 +388,12 @@ class StubDocument {
     return this.node(id)
   }
 
+  /** Every button in the tree, in document order, so a test can press one. */
+  buttons(): StubNode[] {
+    const walk = (node: StubNode): StubNode[] => [...node.children.flatMap(walk), ...(node.tag === "button" ? [node] : [])]
+    return [...this.#nodes.values()].flatMap(walk)
+  }
+
   createElement(tag: string): StubNode {
     const created = new StubNode(this, "", tag)
     if (tag === "select") this.selects.push(created)
@@ -361,7 +417,11 @@ class StubNode {
   type = ""
   disabled = false
   title = ""
+  /** The script assigns this directly, so the stub has to keep it to be clickable. */
+  onclick: (() => void) | null = null
   #query: StubNode | undefined
+  /** Listeners the script attached, keyed by event type. */
+  readonly listeners = new Map<string, (event: unknown) => void>()
 
   constructor(document: StubDocument, id: string, tag: string) {
     this.#document = document
@@ -430,9 +490,19 @@ class StubNode {
     return this.#query
   }
 
-  addEventListener(): void {}
+  addEventListener(type?: string, handler?: (event: unknown) => void): void {
+    if (type && handler) this.listeners.set(type, handler)
+  }
+  /** Fires a listener the script attached, so a test can drive drag-and-drop. */
+  dispatch(type: string, event: unknown): void {
+    this.listeners.get(type)?.(event)
+  }
   focus(): void {}
   select(): void {}
+  /** Presses the button the way a user would: runs whatever the script attached. */
+  click(): void {
+    this.onclick?.()
+  }
   setAttribute(): void {}
   getAttribute(): null {
     return null

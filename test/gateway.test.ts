@@ -177,6 +177,20 @@ describe("gateway routes", () => {
       body: JSON.stringify({ ids: [secondBody.key.id, firstBody.key.id] }),
     })
     expect(order.status).toBe(200)
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([secondBody.key.id, firstBody.key.id])
+
+    // The page shows both pools in one list, so a Command Code key has to be movable past a Go
+    // key. Before this the handler defaulted a missing `upstream` to "go" and the move was lost.
+    const ccKey = store.addKey({ upstream: "cc", label: "cc one", key: "cmd_sk_one" })
+    const mixed = await fetch(`${base(gateway)}/admin/keys/order`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ids: [ccKey.id, secondBody.key.id, firstBody.key.id] }),
+    })
+    expect(mixed.status).toBe(200)
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([ccKey.id, secondBody.key.id, firstBody.key.id])
+    // Removed again so the rest of this test still sees only its own Go keys.
+    store.removeKey(ccKey.id)
 
     const remove = await fetch(`${base(gateway)}/admin/keys/${firstBody.key.id}`, {
       method: "DELETE",

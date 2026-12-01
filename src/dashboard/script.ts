@@ -433,9 +433,10 @@ export const scriptJs = `(() => {
 
   async function move(id, direction) {
     if (!usage) return;
-    const item = usage.keys.find((key) => key.id === id);
-    if (!item) return;
-    const ids = usage.keys.filter((key) => key.upstream === item.upstream).map((key) => key.id);
+    // The page shows one list covering both pools, so moving is done in that same list: a key may
+    // be moved past a key from the other upstream. Reordering inside one pool only was why the
+    // arrows did nothing when each pool had a single key.
+    const ids = usage.keys.map((key) => key.id);
     const index = ids.indexOf(id);
     const target = index + direction;
     if (index < 0 || target < 0 || target >= ids.length) return;
@@ -446,7 +447,7 @@ export const scriptJs = `(() => {
       await json("/admin/keys/order", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ upstream: item.upstream, ids: next }),
+        body: JSON.stringify({ ids: next }),
       });
       await refresh();
     } catch (error) {
@@ -454,8 +455,7 @@ export const scriptJs = `(() => {
     }
   }
 
-  // Drag-and-drop reorder for the Config key list. Reordering only makes sense inside one
-  // endpoint's pool, so a row only drops onto a row of the same endpoint.
+  // Drag-and-drop reorder for the Config key list, in the same unified order the page shows.
   let dragItem = null;
 
   function startDrag(event, item) {
@@ -468,7 +468,7 @@ export const scriptJs = `(() => {
   }
 
   function overDrag(event, item) {
-    if (!dragItem || dragItem.upstream !== item.upstream || dragItem.id === item.id) return;
+    if (!dragItem || dragItem.id === item.id) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
   }
@@ -480,9 +480,9 @@ export const scriptJs = `(() => {
   async function dropDrag(event, target) {
     const source = dragItem;
     dragItem = null;
-    if (!source || source.upstream !== target.upstream || source.id === target.id) return;
+    if (!source || source.id === target.id) return;
     event.preventDefault();
-    const ids = usage.keys.filter((key) => key.upstream === source.upstream).map((key) => key.id);
+    const ids = usage.keys.map((key) => key.id);
     const from = ids.indexOf(source.id);
     const to = ids.indexOf(target.id);
     if (from < 0 || to < 0) return;
@@ -493,7 +493,7 @@ export const scriptJs = `(() => {
       await json("/admin/keys/order", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ upstream: source.upstream, ids: next }),
+        body: JSON.stringify({ ids: next }),
       });
       await refresh();
     } catch (error) {

@@ -244,18 +244,31 @@ export class Store {
     })
   }
 
-  reorderKeys(upstream: UpstreamID, ids: readonly string[]): void {
+  /**
+   * Rewrites the stored order. With an `upstream` only that pool's relative order changes; without
+   * one the whole list is permuted, which is the order the page actually shows: one list covering
+   * both pools, so a key may be moved past a key from the other pool.
+   *
+   * Pool order (which key is tried first) reads each pool's own relative order, so a global
+   * reorder that does not cross pools leaves selection untouched.
+   */
+  reorderKeys(upstream: UpstreamID | null, ids: readonly string[]): void {
     this.mutate((data) => {
-      const current = data.keys.filter((item) => item.upstream === upstream)
+      const current = upstream === null ? data.keys : data.keys.filter((item) => item.upstream === upstream)
+      const scope = upstream === null ? "keys" : "keys for this upstream"
       if (ids.length !== current.length || new Set(ids).size !== ids.length) {
-        throw new KeyError("order", "ids must be a complete permutation of the keys for this upstream")
+        throw new KeyError("order", `ids must be a complete permutation of the ${scope}`)
       }
       const byID = new Map(current.map((item) => [item.id, item]))
       const next: StoredKey[] = []
       for (const id of ids) {
         const key = byID.get(id)
-        if (!key) throw new KeyError("order", "ids must be a complete permutation of the keys for this upstream")
+        if (!key) throw new KeyError("order", `ids must be a complete permutation of the ${scope}`)
         next.push(key)
+      }
+      if (upstream === null) {
+        data.keys = next
+        return
       }
       let index = 0
       data.keys = data.keys.map((item) => (item.upstream === upstream ? next[index++]! : item))

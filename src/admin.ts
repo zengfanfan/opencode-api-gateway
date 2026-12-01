@@ -386,16 +386,23 @@ async function reorder(request: Request, context: AdminContext): Promise<Respons
   const body = await requireJson(request)
   if (typeof body !== "object" || body === null) throw new HttpError(400, "InvalidRequest", "Body must be an object")
   const input = body as Record<string, unknown>
-  if (input.upstream !== undefined && !isUpstreamID(input.upstream)) {
+  if (input.upstream !== undefined && input.upstream !== null && !isUpstreamID(input.upstream)) {
     throw new HttpError(400, "InvalidRequest", "upstream must be go or cc")
   }
-  const upstream: UpstreamID = input.upstream ?? "go"
+  // No `upstream` means the whole list, which is the order the page shows. Naming one restricts
+  // the change to that pool, which is what an older page sent.
+  const upstream: UpstreamID | null =
+    input.upstream === undefined || input.upstream === null ? null : (input.upstream as UpstreamID)
   const ids = input.ids
   if (!Array.isArray(ids) || ids.some((item) => typeof item !== "string")) {
     throw new HttpError(400, "InvalidRequest", "ids must be an array of strings")
   }
   context.store.reorderKeys(upstream, ids as string[])
-  context.pools[upstream].sync(context.store.keysFor(upstream))
+  if (upstream === null) {
+    for (const id of UPSTREAM_IDS) context.pools[id].sync(context.store.keysFor(id))
+  } else {
+    context.pools[upstream].sync(context.store.keysFor(upstream))
+  }
   context.onKeysChanged()
   return jsonResponse({ ok: true })
 }

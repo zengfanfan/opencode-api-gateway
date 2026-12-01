@@ -5,6 +5,9 @@ import type { Fetcher } from "../src/usage"
 const ORG = "org_123"
 const SINCE = "2026-11-01T00:00:00.000Z"
 const PERIOD_START = Date.parse(SINCE)
+/** When the current billing period ends; the credits payload never carries this. */
+const UNTIL = "2026-12-01T00:00:00.000Z"
+const PERIOD_END = Date.parse(UNTIL)
 
 const whoami = JSON.stringify({ org: { id: ORG, login: "zeng" } })
 const credits = JSON.stringify({
@@ -21,7 +24,7 @@ const credits = JSON.stringify({
   },
 })
 const subscription = JSON.stringify({
-  data: { planId: "individual-pro", status: "active", currentPeriodStart: SINCE },
+  data: { planId: "individual-pro", status: "active", currentPeriodStart: SINCE, currentPeriodEnd: UNTIL },
 })
 const summary = JSON.stringify({ totalCost: 5 })
 
@@ -47,7 +50,22 @@ describe("Command Code usage", () => {
     expect(result.usage.weekly?.percent).toBe(18)
     // 5 spent of 5 spent + 17 remaining.
     expect(result.usage.monthly?.percent).toBeCloseTo(22.7, 1)
+    // The monthly reset is the billing period end: the credits payload has no reset of its own.
+    expect(result.usage.monthly?.resetsAt).toBe(PERIOD_END)
     expect(result.note).toBe("Pro plan · $17.00 credits left")
+  })
+
+  test("a monthly window with no period end reports no reset instead of a date", async () => {
+    // Inventing one would show a countdown to a time nobody promised.
+    const result = await fetchCcUsage(
+      "cmd_key",
+      makeFetcher({
+        "/alpha/billing/subscriptions": () =>
+          new Response(JSON.stringify({ data: { planId: "individual-pro", status: "active", currentPeriodStart: SINCE } }), { status: 200 }),
+      }),
+    )
+    expect(result.usage.monthly?.percent).toBeCloseTo(22.7, 1)
+    expect(result.usage.monthly?.resetsAt).toBe(0)
   })
 
   test("keeps a window unknown instead of inventing a percentage", async () => {

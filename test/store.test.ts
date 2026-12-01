@@ -237,6 +237,32 @@ describe("store keys", () => {
     expect(() => store.removeKey(first.id)).toThrow(KeyError)
   })
 
+  test("reorders across upstreams, because the page shows one list", () => {
+    // The Config list shows both pools together, so moving a key past one from the other pool has
+    // to be expressible. Without this the arrows did nothing whenever each pool held one key.
+    const { store } = newStore()
+    expect(store.open()).toBe(true)
+    const go = store.addKey({ label: "Go #1", key: "oc_sk_one" })
+    const cc = store.addKey({ upstream: "cc", label: "CC #1", key: "cmd_sk_one" })
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([go.id, cc.id])
+    // No upstream argument: the whole list is permuted.
+    store.reorderKeys(null, [cc.id, go.id])
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([cc.id, go.id])
+    // A partial list is still rejected, so a dropped row cannot silently delete keys.
+    expect(() => store.reorderKeys(null, [cc.id])).toThrow(KeyError)
+  })
+
+  test("a per-upstream reorder leaves the other pool untouched", () => {
+    const { store } = newStore()
+    expect(store.open()).toBe(true)
+    const goA = store.addKey({ label: "Go #1", key: "oc_sk_a" })
+    const cc = store.addKey({ upstream: "cc", label: "CC #1", key: "cmd_sk_one" })
+    const goB = store.addKey({ label: "Go #2", key: "oc_sk_b" })
+    store.reorderKeys("go", [goB.id, goA.id])
+    // Only the Go slots changed; the Command Code key kept its place in the unified list.
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([goB.id, cc.id, goA.id])
+  })
+
   test("masks keys and never returns the raw value in snapshots", () => {
     const { store } = newStore()
     expect(store.open()).toBe(true)

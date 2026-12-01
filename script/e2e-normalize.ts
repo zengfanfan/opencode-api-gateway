@@ -76,6 +76,8 @@ async function prepare(upstreamPort: number) {
   const store = new Store({ dataFile })
   assert.equal(store.open(), true)
   store.addKey({ label: "Go #1", key: "oc_sk_test_a" })
+  // One key per pool, which is the case where reordering only makes sense across pools.
+  store.addKey({ upstream: "cc", label: "CC #1", key: "cmd_sk_test_a" })
   await store.dispose()
   const gatewayPort = freePort()
   writeFileSync(
@@ -242,6 +244,28 @@ async function main() {
         const response = await post(path, { model: "haiku", input: "hi" })
         check(`${path} is refused`, response.status === 400, String(response.status))
       }
+    }
+
+    console.log("\nkey order")
+    {
+      // The page shows one list covering both pools. With one key each, the only possible move is
+      // across the pools, which is exactly what used to be refused.
+      const before = (await (await fetch(`${base}/usage`, { headers: auth })).json()) as any
+      const ids = before.keys.map((key: any) => key.id)
+      check("the page sees both pools in one list", ids.length === 2, JSON.stringify(ids))
+      const reversed = [...ids].reverse()
+      const response = await fetch(`${base}/admin/keys/order`, {
+        method: "POST",
+        headers: auth,
+        body: JSON.stringify({ ids: reversed }),
+      })
+      check("reordering the whole list is accepted", response.status === 200, String(response.status))
+      const after = (await (await fetch(`${base}/usage`, { headers: auth })).json()) as any
+      check(
+        "the new order is stored",
+        JSON.stringify(after.keys.map((key: any) => key.id)) === JSON.stringify(reversed),
+        JSON.stringify(after.keys.map((key: any) => key.label)),
+      )
     }
 
     console.log("\nno passthrough")

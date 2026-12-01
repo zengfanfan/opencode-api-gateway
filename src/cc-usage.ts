@@ -145,7 +145,7 @@ export async function fetchCcUsage(
   const spent = subscription?.periodStart
     ? await fetchSpent(key, orgID, subscription.periodStart, fetcher, clock, options.signal).catch(() => null)
     : null
-  return { usage: toUsage(credits, spent), note: describe(credits, subscription), orgID }
+  return { usage: toUsage(credits, spent, subscription), note: describe(credits, subscription), orgID }
 }
 
 async function fetchCredits(
@@ -178,13 +178,15 @@ async function fetchSubscription(
   signal?: AbortSignal,
 ): Promise<Subscription> {
   const value = await request(key, withOrg(SUBSCRIPTIONS_PATH, orgID), fetcher, clock, signal)
-  if (!isObject(value) || !isObject(value.data)) return { planName: null, periodStart: null }
+  if (!isObject(value) || !isObject(value.data)) return { planName: null, periodStart: null, periodEnd: null }
   const data = value.data
   const planID = typeof data.planId === "string" ? data.planId : ""
   const active = typeof data.status === "string" && data.status !== "canceled"
   return {
     planName: active && planID ? planLabel(planID) : null,
     periodStart: dateOrNull(data.currentPeriodStart),
+    // The credits endpoint reports no monthly reset; the billing period end is the only source.
+    periodEnd: dateOrNull(data.currentPeriodEnd),
   }
 }
 
@@ -209,6 +211,8 @@ async function fetchSpent(
 interface Subscription {
   planName: string | null
   periodStart: number | null
+  /** End of the current billing period: the monthly window's reset. */
+  periodEnd: number | null
 }
 
 async function request(
@@ -262,14 +266,18 @@ function parseWindow(value: unknown): WindowLimit | null {
   return { used: numberOr(value.used), cap, resetAt: dateOrNull(value.resetAt) ?? 0 }
 }
 
-function toUsage(credits: Credits, spent: number | null): Usage {
+function toUsage(credits: Credits, spent: number | null, subscription: Subscription | null): Usage {
   const remaining = credits.monthlyRemaining + credits.purchasedRemaining + credits.freeRemaining
   return {
     rolling: windowMeter(credits.windowLimits?.fiveHour),
     weekly: windowMeter(credits.windowLimits?.weekly),
     // Dollars are the only real monthly figure. Without a period total the ratio is unknown,
-    // so the window stays null instead of showing a made-up percentage.
-    monthly: spent === null || spent + remaining <= 0 ? null : ratioMeter(spent, spent + remaining),
+    // so the window stays null instead of showing a made-up percentage. The reset comes from the
+    // billing period end: the credits payload carries none.
+    monthly:
+      spent === null || spent + remaining <= 0
+        ? null
+        : ratioMeter(spent, spent + remaining, subscription?.periodEnd ?? 0),
   }
 }
 
