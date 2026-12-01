@@ -8,7 +8,7 @@ describe("chat request translation", () => {
     const request = parseChatRequest(
       "openai",
       {
-        model: "sonnet",
+        model: "gale",
         messages: [
           { role: "system", content: "be brief" },
           { role: "user", content: "what time?" },
@@ -26,7 +26,7 @@ describe("chat request translation", () => {
     )
     expect(request).toBeDefined()
     const body = renderChatRequest("anthropic", request!) as any
-    expect(body.model).toBe("sonnet")
+    expect(body.model).toBe("gale")
     expect(body.system).toBe("be brief")
     expect(body.max_tokens).toBe(256)
     expect(body.messages.map((message: any) => message.role)).toEqual(["user", "assistant", "user"])
@@ -39,7 +39,7 @@ describe("chat request translation", () => {
     const request = parseChatRequest(
       "anthropic",
       {
-        model: "opus",
+        model: "storm",
         system: [{ type: "text", text: "be brief" }],
         max_tokens: 512,
         messages: [

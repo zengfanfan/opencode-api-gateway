@@ -15,7 +15,7 @@ const PACKAGE = process.env.PLUGIN_PACKAGE ?? resolve(import.meta.dir, "..")
 const CLI = resolve(import.meta.dir, "../../../cli/src/index.ts")
 const MONOREPO = await Bun.file(CLI).exists()
 const PASSWORD = "gateway-e2e-password"
-const MODEL = "opencode-api-gateway/haiku"
+const MODEL = "opencode-api-gateway/breeze"
 
 /** What the fake upstream received, so a check can assert on the wire instead of the reply. */
 interface Received {
@@ -218,7 +218,7 @@ async function main() {
       check("the list shows the tiers", ids.length > 0, JSON.stringify(ids))
       check(
         "the list shows nothing but tiers",
-        ids.every((id: string) => ["opus", "sonnet", "haiku"].includes(id)),
+        ids.every((id: string) => ["storm", "gale", "breeze"].includes(id)),
         JSON.stringify(ids),
       )
       check("no upstream model id or cc- prefix leaks", !/deepseek|cc-/.test(JSON.stringify(openai)))
@@ -227,7 +227,7 @@ async function main() {
       const anthropicIds = (anthropic.data ?? []).map((item: any) => item.id)
       check("both shapes list the same tiers", JSON.stringify(anthropicIds) === JSON.stringify(ids), JSON.stringify(anthropicIds))
 
-      check("a tier is fetchable by name", (await fetch(`${base}/v1/models/haiku`, { headers: auth })).status === 200)
+      check("a tier is fetchable by name", (await fetch(`${base}/v1/models/breeze`, { headers: auth })).status === 200)
       check(
         "an upstream model id is a 404",
         (await fetch(`${base}/v1/models/deepseek-v4.1-flash`, { headers: auth })).status === 404,
@@ -237,11 +237,11 @@ async function main() {
 
     console.log("\nendpoints")
     {
-      const gemini = await post("/google/v1beta/models/haiku:generateContent", { contents: [] })
+      const gemini = await post("/google/v1beta/models/breeze:generateContent", { contents: [] })
       check("the removed Gemini entry is a 404", gemini.status === 404, String(gemini.status))
 
       for (const path of ["/v1/embeddings", "/v1/completions", "/anthropic/v1/messages/count_tokens"]) {
-        const response = await post(path, { model: "haiku", input: "hi" })
+        const response = await post(path, { model: "breeze", input: "hi" })
         check(`${path} is refused`, response.status === 400, String(response.status))
       }
     }
@@ -272,7 +272,7 @@ async function main() {
     {
       const before = fake.received.length
       const response = await post("/v1/chat/completions", {
-        model: "haiku",
+        model: "breeze",
         messages: [{ role: "user", content: "hi" }],
         stream: true,
         // Fields the IR does not carry. None of them may reach the upstream.
@@ -291,7 +291,7 @@ async function main() {
       }
       check(
         "the mapped model name was written",
-        typeof body.model === "string" && body.model !== "haiku" && body.model.length > 0,
+        typeof body.model === "string" && body.model !== "breeze" && body.model.length > 0,
         String(body.model),
       )
       check("the upstream-only reply field was dropped", !text.includes("system_fingerprint"))

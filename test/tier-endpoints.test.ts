@@ -58,7 +58,7 @@ describe("tier endpoints", () => {
       new Request("http://127.0.0.1:9999/v1/responses", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
-        body: JSON.stringify({ model: "opus", input: "hi", stream: true }),
+        body: JSON.stringify({ model: "storm", input: "hi", stream: true }),
       }),
       { path: "/v1/responses", search: "" },
     )
@@ -71,7 +71,7 @@ describe("tier endpoints", () => {
     const proxy = createProxy(deps(value, fetcher))
     // The tier path is what must refuse the downgrade, so it is addressed by tier name. The
     // internal `/inference/*` path is a plain forwarder and keeps streaming as it always did.
-    const path = "/v1/models/opus:streamGenerateContent"
+    const path = "/v1/models/storm:streamGenerateContent"
     // Reflect.construct because the node Request typings here reject the (url, init) overload.
     const googleRequest = Reflect.construct(globalThis.Request, [
       `http://127.0.0.1:9999${path}`,
@@ -94,7 +94,7 @@ describe("tier endpoints", () => {
         return sse()
       }),
     )
-    const path = "/google/v1beta/models/opus:generateContent"
+    const path = "/google/v1beta/models/storm:generateContent"
     const request = Reflect.construct(globalThis.Request, [
       `http://127.0.0.1:9999${path}`,
       {
@@ -121,7 +121,7 @@ describe("tier endpoints", () => {
       const request = new Request(`http://127.0.0.1:9999${path}`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
-        body: JSON.stringify({ model: "opus", input: "hi" }),
+        body: JSON.stringify({ model: "storm", input: "hi" }),
       })
       const response = await proxy(request, { path, search: "" })
       expect(response.status).toBe(400)
@@ -141,7 +141,7 @@ describe("upstream isolation", () => {
         return sse()
       }),
     )
-    value.store.tiers.haiku.low.cc = { id: "deepseek/deepseek-v4.1-flash", effort: null }
+    value.store.tiers.breeze.low.cc = { id: "deepseek/deepseek-v4.1-flash", effort: null }
     await proxy(
       new Request("http://127.0.0.1:9999/v1/chat/completions", {
         method: "POST",
@@ -151,7 +151,7 @@ describe("upstream isolation", () => {
           "x-opencode-session": "ses_secret",
           "x-opencode-session-id": "ses_secret",
         },
-        body: JSON.stringify({ model: "haiku", messages: [{ role: "user", content: "hi" }], stream: true }),
+        body: JSON.stringify({ model: "breeze", messages: [{ role: "user", content: "hi" }], stream: true }),
       }),
       { path: "/v1/chat/completions", search: "" },
     )

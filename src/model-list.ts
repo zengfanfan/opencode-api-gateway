@@ -1,6 +1,6 @@
 /**
  * The model list a client sees. It is built here, never forwarded from an upstream: the whole
- * point of the gateway is that a client asks for `opus` and does not learn which vendor model
+ * point of the gateway is that a client asks for `breeze` and does not learn which vendor model
  * actually answered, so the upstream's own list would leak exactly what the IR hides.
  *
  * Which tiers appear is decided by `visibility.ts`; this module only renders the answer.

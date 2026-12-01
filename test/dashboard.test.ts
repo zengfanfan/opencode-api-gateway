@@ -54,7 +54,7 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
   test("a model with no efforts gets a single 'none' choice, not an invalid one", async () => {
     const page = new StubDocument()
     const fixture = configFixture()
-    fixture.tiers.opus.low.go = { id: "claude-haiku-5-5", effort: null } as never
+    fixture.tiers.storm.low.go = { id: "claude-haiku-5-5", effort: null } as never
     await withStubDom(page, fixture)
     const [, goEffort] = page.options
     // A model with no efforts still needs a visible, valid choice; it must never claim an effort.
@@ -67,7 +67,7 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     // silently erasing what the user had chosen.
     const page = new StubDocument()
     const fixture = configFixture()
-    fixture.tiers.opus.low.go = { id: "removed-model", effort: "high" } as never
+    fixture.tiers.storm.low.go = { id: "removed-model", effort: "high" } as never
     await withStubDom(page, fixture)
     const [goSelect] = page.options
     expect(goSelect).toContain("removed-model")
@@ -80,7 +80,7 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     // Same rule one level down: the model is still offered, but its effort list changed.
     const page = new StubDocument()
     const fixture = configFixture()
-    fixture.tiers.opus.low.go = { id: "deepseek-v4.1-flash", effort: "xhigh" } as never
+    fixture.tiers.storm.low.go = { id: "deepseek-v4.1-flash", effort: "xhigh" } as never
     await withStubDom(page, fixture)
     const [, goEffort] = page.options
     expect(goEffort).toContain("xhigh")
@@ -93,7 +93,7 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     // effort still has to be kept: this is the combination that silently reset a row before.
     const page = new StubDocument()
     const fixture = configFixture()
-    fixture.tiers.opus.low.go = { id: "removed-model", effort: "high" } as never
+    fixture.tiers.storm.low.go = { id: "removed-model", effort: "high" } as never
     await withStubDom(page, fixture)
     const [, goEffort] = page.options
     expect(goEffort).toContain("high")
@@ -302,11 +302,11 @@ function configFixture() {  return {
       ],
     },
     tierMeta: {
-      tiers: [{ id: "opus", label: "Opus" }],
+      tiers: [{ id: "storm", label: "Storm" }],
       strengths: [{ id: "low", label: "Low", effort: "low" }],
     },
     tiers: {
-      opus: {
+      storm: {
         low: {
           go: { id: "deepseek-v4.1-flash", effort: "max" },
           cc: { id: "deepseek/deepseek-v4.1-flash", effort: "medium" },

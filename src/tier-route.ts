@@ -44,7 +44,7 @@ export interface TierRouteDeps {
 }
 
 /**
- * `opus`, `opus#high`, `opus-medium` all resolve to a tier cell; anything else is a plain model id.
+ * `breeze`, `breeze#high`, `breeze-medium` all resolve to a tier cell; anything else is a plain model id.
  * The body decides the strength when it carries one, because a real OpenCode client sends the
  * variant's effort rather than the variant's name.
  */

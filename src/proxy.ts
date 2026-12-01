@@ -121,7 +121,7 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
         )
       }
     }
-    // A request either names one of our tiers (`opus`, plus the variant's effort in the body) or a
+    // A request either names one of our tiers (`breeze`, plus the variant's effort in the body) or a
     // legacy model id.
     const parsed = parseTierModel(requested, bodyRecord(text))
     if (parsed) {

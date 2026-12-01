@@ -95,7 +95,7 @@ export const pageHtml = `<!doctype html>
       <section class="card">
         <h2>Models</h2>
         <p class="muted">
-          OpenCode sees three models: <code>opus</code>, <code>sonnet</code> and <code>haiku</code>,
+          OpenCode sees three models: <code>breeze</code>, <code>gale</code> and <code>storm</code>,
           each with <code>low</code>, <code>medium</code> and <code>high</code>. Every cell picks the
           upstream model <em>and</em> the effort that model receives, because each model accepts a
           different set. A tier uses its opencode.ai model first and switches to the mapped

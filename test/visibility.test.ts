@@ -5,7 +5,7 @@ import { defaultTiers, TIER_DISPLAY, type TierTable } from "../src/tiers"
 /** Every cell switched off, so a test turns on exactly what it means to exercise. */
 function emptyTiers(): TierTable {
   const table = defaultTiers()
-  for (const tier of ["opus", "sonnet", "haiku"] as const) {
+  for (const tier of ["storm", "gale", "breeze"] as const) {
     for (const strength of ["low", "medium", "high"] as const) {
       table[tier][strength] = { go: { id: null, effort: null }, cc: { id: null, effort: null } }
     }
@@ -43,37 +43,37 @@ describe("whether an upstream model can be called", () => {
 
 describe("whether a tier may be shown", () => {
   test("a tier with nothing configured is hidden", () => {
-    expect(tierUsable("opus", emptyTiers(), declarations)).toBe(false)
+    expect(tierUsable("storm", emptyTiers(), declarations)).toBe(false)
   })
 
   test("a tier whose every mapped model declares nothing is hidden", () => {
     // This is requirement R3 condition 2: unusable in the configuration, not for lack of keys.
     const tiers = emptyTiers()
-    tiers.opus.high.go = { id: "silent", effort: "max" }
-    tiers.opus.low.cc = { id: "interactions-only", effort: "low" }
-    expect(tierUsable("opus", tiers, declarations)).toBe(false)
+    tiers.storm.high.go = { id: "silent", effort: "max" }
+    tiers.storm.low.cc = { id: "interactions-only", effort: "low" }
+    expect(tierUsable("storm", tiers, declarations)).toBe(false)
   })
 
   test("one usable cell is enough to keep the tier visible", () => {
     // A half-configured tier still answers on the cell that works, so hiding it would be wrong.
     const tiers = emptyTiers()
-    tiers.sonnet.high.go = { id: "silent", effort: "max" }
-    tiers.sonnet.low.go = { id: "deepseek-v4.1-flash", effort: "low" }
-    expect(tierUsable("sonnet", tiers, declarations)).toBe(true)
+    tiers.gale.high.go = { id: "silent", effort: "max" }
+    tiers.gale.low.go = { id: "deepseek-v4.1-flash", effort: "low" }
+    expect(tierUsable("gale", tiers, declarations)).toBe(true)
   })
 
   test("nothing is hidden while the catalogs are cold", () => {
     // A cold start with a configured tier must not flash an empty model list.
     const tiers = emptyTiers()
-    tiers.opus.high.go = { id: "unknown-yet", effort: "max" }
-    expect(tierUsable("opus", tiers, { go: [], cc: [], ready: false })).toBe(true)
-    expect(tierUsable("opus", tiers, { go: [], cc: [], ready: true })).toBe(false)
+    tiers.storm.high.go = { id: "unknown-yet", effort: "max" }
+    expect(tierUsable("storm", tiers, { go: [], cc: [], ready: false })).toBe(true)
+    expect(tierUsable("storm", tiers, { go: [], cc: [], ready: true })).toBe(false)
   })
 
   test("the list keeps the display order", () => {
     const tiers = emptyTiers()
-    tiers.opus.low.go = { id: "deepseek-v4.1-flash", effort: "low" }
-    tiers.haiku.low.go = { id: "deepseek-v4.1-flash", effort: "low" }
-    expect(usableTiers(tiers, declarations, TIER_DISPLAY)).toEqual(["haiku", "opus"])
+    tiers.storm.low.go = { id: "deepseek-v4.1-flash", effort: "low" }
+    tiers.breeze.low.go = { id: "deepseek-v4.1-flash", effort: "low" }
+    expect(usableTiers(tiers, declarations, TIER_DISPLAY)).toEqual(["breeze", "storm"])
   })
 })

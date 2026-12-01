@@ -33,7 +33,7 @@ export interface DataFile {
   enabled: boolean
   clientKey: string
   keys: StoredKey[]
-  /** Opus/Sonnet/Haiku x Low/Medium/High -> upstream model ids. */
+  /** Breeze/Gale/Storm x Low/Medium/High -> upstream model ids. */
   tiers: TierTable
 }
 

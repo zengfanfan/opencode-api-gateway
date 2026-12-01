@@ -15,7 +15,7 @@ import { OpenCode } from "../../../client/src/promise/index.ts"
 
 const PACKAGE = process.env.PLUGIN_PACKAGE ?? resolve(import.meta.dir, "..")
 const CLI = resolve(import.meta.dir, "../../../cli/src/index.ts")
-const MODEL = "opencode-api-gateway/opus"
+const MODEL = "opencode-api-gateway/storm"
 const PASSWORD = "gateway-e2e-password"
 const PROMPT = "Reply with exactly: hello gateway"
 const TITLE_FRAME = "Here is the first message of the conversation"

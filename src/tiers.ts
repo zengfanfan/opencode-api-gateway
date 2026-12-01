@@ -1,14 +1,27 @@
 import type { UpstreamID } from "./upstream-id"
 
 /** Every tier that exists. Membership only; use TIER_DISPLAY for presentation order. */
-export const TIER_IDS = ["opus", "sonnet", "haiku"] as const
+export const TIER_IDS = ["storm", "gale", "breeze"] as const
 export type TierID = (typeof TIER_IDS)[number]
 
 /**
  * Language-model tiers read cheapest to most capable, so the page lists them the same way.
  * Kept separate from TIER_IDS so validation and storage never depend on display order.
  */
-export const TIER_DISPLAY = ["haiku", "sonnet", "opus"] as const satisfies readonly TierID[]
+export const TIER_DISPLAY = ["breeze", "gale", "storm"] as const satisfies readonly TierID[]
+
+/**
+ * Tier names used before the rename. They are vendor product names, and a model told it is called
+ * "Haiku" answers as Claude because that word belongs to that family in its training data.
+ *
+ * Kept only so an existing data file keeps working: `validateTiers` rewrites these keys on read.
+ * Nothing else should reference them.
+ */
+export const LEGACY_TIER_IDS: Record<string, TierID> = {
+  haiku: "breeze",
+  sonnet: "gale",
+  opus: "storm",
+}
 
 export const STRENGTH_IDS = ["low", "medium", "high"] as const
 export type StrengthID = (typeof STRENGTH_IDS)[number]
@@ -29,9 +42,9 @@ export function compareEffort(left: string, right: string): number {
 }
 
 export const TIER_LABELS: Record<TierID, string> = {
-  opus: "Opus",
-  sonnet: "Sonnet",
-  haiku: "Haiku",
+  breeze: "Breeze",
+  gale: "Gale",
+  storm: "Storm",
 }
 
 export const STRENGTH_LABELS: Record<StrengthID, string> = {
@@ -107,13 +120,16 @@ export function isStrengthID(value: unknown): value is StrengthID {
  * Reads a persisted tier table. The earlier shape stored bare model ids, so it is upgraded here to
  * the model+effort shape instead of failing: a user file written by the previous version keeps
  * working. Any cell that cannot be understood fails the whole table.
+ *
+ * Tier keys were renamed too (a vendor name made the model answer as that vendor's product), so a
+ * file written before the rename is read by its old keys and produces the new ones.
  */
 export function validateTiers(value: unknown): TierTable | undefined {
   if (typeof value !== "object" || value === null) return undefined
   const source = value as Record<string, unknown>
   const table = {} as TierTable
   for (const tier of TIER_IDS) {
-    const cells = source[tier]
+    const cells = source[tier] ?? legacyCells(source, tier)
     if (typeof cells !== "object" || cells === null) return undefined
     const record = cells as Record<string, unknown>
     const row = {} as Record<StrengthID, TierSlot>
@@ -129,6 +145,14 @@ export function validateTiers(value: unknown): TierTable | undefined {
     table[tier] = row
   }
   return table
+}
+
+/** The cells stored under this tier's pre-rename name, if any. */
+function legacyCells(source: Record<string, unknown>, tier: TierID): unknown {
+  for (const [old, current] of Object.entries(LEGACY_TIER_IDS)) {
+    if (current === tier) return source[old]
+  }
+  return undefined
 }
 
 /**

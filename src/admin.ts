@@ -411,7 +411,7 @@ async function setTier(request: Request, context: AdminContext): Promise<Respons
   const body = await requireJson(request)
   if (typeof body !== "object" || body === null) throw new HttpError(400, "InvalidRequest", "Body must be an object")
   const input = body as Record<string, unknown>
-  if (!isTierID(input.tier)) throw new HttpError(400, "InvalidRequest", "tier must be opus, sonnet or haiku")
+  if (!isTierID(input.tier)) throw new HttpError(400, "InvalidRequest", "tier must be breeze, gale or storm")
   if (!isStrengthID(input.strength)) throw new HttpError(400, "InvalidRequest", "strength must be low, medium or high")
   const current = context.store.tiers[input.tier][input.strength]
   const slot = readSlot(input, current)
