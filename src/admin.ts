@@ -353,7 +353,7 @@ async function addKey(request: Request, context: AdminContext): Promise<Response
     throw new HttpError(400, "InvalidRequest", "workspaceID must be a string")
   }
   if (input.upstream !== undefined && !isUpstreamID(input.upstream)) {
-    throw new HttpError(400, "InvalidRequest", "upstream must be go or cc")
+    throw new HttpError(400, "InvalidRequest", "upstream must be a supported platform")
   }
   const upstream: UpstreamID = input.upstream ?? "go"
   const record = context.store.addKey(
@@ -447,7 +447,7 @@ async function reorder(request: Request, context: AdminContext): Promise<Respons
   if (typeof body !== "object" || body === null) throw new HttpError(400, "InvalidRequest", "Body must be an object")
   const input = body as Record<string, unknown>
   if (input.upstream !== undefined && input.upstream !== null && !isUpstreamID(input.upstream)) {
-    throw new HttpError(400, "InvalidRequest", "upstream must be go or cc")
+    throw new HttpError(400, "InvalidRequest", "upstream must be a supported platform")
   }
   // No `upstream` means the whole list, which is the order the page shows. Naming one restricts
   // the change to that pool, which is what an older page sent.

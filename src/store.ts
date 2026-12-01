@@ -233,7 +233,7 @@ export class Store {
     if (!key) throw new KeyError("invalid", "key is required")
     if (key.length > MAX_KEY_LENGTH) throw new KeyError("invalid", `key must be at most ${MAX_KEY_LENGTH} characters`)
     const position = this.keysFor(upstream).length + 1
-    const label = input.label.trim() || `${upstream === "cc" ? "CC" : "Go"} #${position}`
+    const label = input.label.trim() || `${upstream === "cc" ? "CommandCode" : "OpenCode"} #${position}`
     if (label.length > MAX_LABEL_LENGTH) throw new KeyError("invalid", `label must be at most ${MAX_LABEL_LENGTH} characters`)
     if (input.workspaceID !== undefined && input.workspaceID.length > MAX_WORKSPACE_LENGTH) {
       throw new KeyError("invalid", `workspaceID must be at most ${MAX_WORKSPACE_LENGTH} characters`)

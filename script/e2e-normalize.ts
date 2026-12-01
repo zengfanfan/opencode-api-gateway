@@ -75,9 +75,9 @@ async function prepare(upstreamPort: number) {
   for (const name of ["config", "data", "state", "cache"]) mkdirSync(join(root, "xdg", name), { recursive: true })
   const store = new Store({ dataFile })
   assert.equal(store.open(), true)
-  store.addKey({ label: "Go #1", key: "oc_sk_test_a" })
+  store.addKey({ label: "OpenCode #1", key: "oc_sk_test_a" })
   // One key per pool, which is the case where reordering only makes sense across pools.
-  store.addKey({ upstream: "cc", label: "CC #1", key: "cmd_sk_test_a" })
+  store.addKey({ upstream: "cc", label: "CommandCode #1", key: "cmd_sk_test_a" })
   await store.dispose()
   const gatewayPort = freePort()
   writeFileSync(
@@ -88,7 +88,7 @@ async function prepare(upstreamPort: number) {
         plugins: [{ package: PACKAGE, options: { port: gatewayPort, dataFile } }],
         provider: {
           "opencode-go": {
-            name: "Test Go",
+            name: "Test OpenCode",
             package: "@opencode/ai/providers/openai-compatible",
             settings: { apiKey: "source", baseURL: "https://opencode.ai/inference/go/openai/v1" },
           },

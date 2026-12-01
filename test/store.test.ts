@@ -434,7 +434,7 @@ describe("store multi-upstream", () => {
     expect(store.open()).toBe(true)
     for (let index = 0; index < 20; index++) store.addKey({ upstream: "cc", label: "", key: `cmd_${index}` })
     expect(() => store.addKey({ upstream: "cc", label: "", key: "cmd_extra" })).toThrow(KeyError)
-    expect(store.addKey({ upstream: "go", label: "", key: "oc_sk_go" }).label).toBe("Go #1")
+    expect(store.addKey({ upstream: "go", label: "", key: "oc_sk_go" }).label).toBe("OpenCode #1")
     expect(store.keysFor("cc")).toHaveLength(20)
     expect(store.keysFor("go")).toHaveLength(1)
   })
