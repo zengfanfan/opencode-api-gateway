@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createProviderTransform, effortFor, effortOfVariant, mapBaseURL } from "../src/provider"
-import { DEFAULT_TIER_NAMES, TIER_DISPLAY, TIER_IDS, tierLabel, validateTiers } from "../src/tiers"
+import { DEFAULT_TIER_LABELS, TIER_IDS, tierLabel, validateTiers } from "../src/tiers"
 import { Store } from "../src/store"
 import { emptyProviderStatus } from "../src/status"
 import type { ProviderEditor } from "@opencode/plugin/promise/provider"
@@ -144,7 +144,7 @@ describe("provider transform", () => {
     const result = run(tempStore())
     expect(result.added).toHaveLength(1)
     const models = result.added[0]!.models
-    expect(models.map((model) => model.id)).toEqual(["opus", "sonnet", "haiku"])
+    expect(models.map((model) => model.id)).toEqual(["haiku", "sonnet", "opus"])
     for (const model of models) {
       expect(model.variants.map((variant: any) => variant.id)).toEqual(["low", "medium", "high"])
       expect(model.settings.baseURL).toBe("http://127.0.0.1:19891/v1")
@@ -172,11 +172,11 @@ describe("provider transform", () => {
   test("drops a tier whose Go and Command Code cells are both empty", () => {
     const store = tempStore()
     const off = { go: { id: null, effort: null }, cc: { id: null, effort: null } }
-    store.setTier("breeze", "low", off)
-    store.setTier("breeze", "medium", off)
-    store.setTier("breeze", "high", off)
+    store.setTier("haiku", "low", off)
+    store.setTier("haiku", "medium", off)
+    store.setTier("haiku", "high", off)
     const result = run(store)
-    expect(result.added[0]!.models.map((model) => model.id)).toEqual(["opus", "sonnet"])
+    expect(result.added[0]!.models.map((model) => model.id)).toEqual(["sonnet", "opus"])
   })
 
   test("offers each model with the efforts it actually accepts", () => {
@@ -291,7 +291,7 @@ describe("provider transform", () => {
 describe("tier table persistence", () => {
   test("a fresh store ships the DeepSeek pair in every cell at its position's effort", () => {
     const store = tempStore()
-    for (const tier of ["storm", "gale", "breeze"] as const) {
+    for (const tier of ["opus", "sonnet", "haiku"] as const) {
       for (const [strength, effort] of [["low", "low"], ["medium", "high"], ["high", "max"]] as const) {
         expect(store.tiers[tier][strength]).toEqual({
           go: { id: "deepseek-v4.1-flash", effort },
@@ -303,16 +303,16 @@ describe("tier table persistence", () => {
 
   test("saving one cell leaves the other eight alone", () => {
     const store = tempStore()
-    store.setTier("storm", "high", { go: { id: "claude-haiku-5-5", effort: "high" }, cc: { id: null, effort: null } })
-    expect(store.tiers.storm.high).toEqual({
+    store.setTier("opus", "high", { go: { id: "claude-haiku-5-5", effort: "high" }, cc: { id: null, effort: null } })
+    expect(store.tiers.opus.high).toEqual({
       go: { id: "claude-haiku-5-5", effort: "high" },
       cc: { id: null, effort: null },
     })
-    expect(store.tiers.storm.low).toEqual({
+    expect(store.tiers.opus.low).toEqual({
       go: { id: "deepseek-v4.1-flash", effort: "low" },
       cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
-    expect(store.tiers.gale.high).toEqual({
+    expect(store.tiers.sonnet.high).toEqual({
       go: { id: "deepseek-v4.1-flash", effort: "max" },
       cc: { id: "deepseek/deepseek-v4.1-flash", effort: "max" },
     })
@@ -321,27 +321,27 @@ describe("tier table persistence", () => {
   test("a bare model id from the previous version keeps working", () => {
     // The earlier shape stored strings; upgrading must not discard the user's mapping.
     const tiers = validateTiers({
-      storm: {
+      opus: {
         low: { go: "deepseek-v4.1-flash", cc: "deepseek/deepseek-v4.1-flash" },
         medium: { go: null, cc: null },
         high: { go: "claude-haiku-5-5", cc: null },
       },
-      gale: {
+      sonnet: {
         low: { go: null, cc: null },
         medium: { go: null, cc: null },
         high: { go: null, cc: null },
       },
-      breeze: {
+      haiku: {
         low: { go: null, cc: null },
         medium: { go: null, cc: null },
         high: { go: null, cc: null },
       },
     })
-    expect(tiers?.storm.low).toEqual({
+    expect(tiers?.opus.low).toEqual({
       go: { id: "deepseek-v4.1-flash", effort: "low" },
       cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
-    expect(tiers?.storm.high).toEqual({
+    expect(tiers?.opus.high).toEqual({
       go: { id: "claude-haiku-5-5", effort: "max" },
       cc: { id: null, effort: null },
     })
@@ -367,17 +367,16 @@ describe("tier table persistence", () => {
         high: { go: { id: null, effort: null }, cc: { id: null, effort: null } },
       },
     })
-    expect(tiers?.storm.low.go).toEqual({ id: "deepseek-v4.1-flash", effort: "max" })
-    expect(tiers?.gale.low.go).toEqual({ id: "deepseek-v4.1-flash", effort: "low" })
-    expect(tiers?.breeze.low.go).toEqual({ id: "deepseek-v4.1-pro", effort: "high" })
+    expect(tiers?.opus.low.go).toEqual({ id: "deepseek-v4.1-flash", effort: "max" })
+    expect(tiers?.sonnet.low.go).toEqual({ id: "deepseek-v4.1-flash", effort: "low" })
+    expect(tiers?.haiku.low.go).toEqual({ id: "deepseek-v4.1-pro", effort: "high" })
   })
 
-  test("the default names are Haiku / Sonnet / Opus, and the internal keys never move", () => {
-    // The name is what a client asks for and what OpenCode writes into the system prompt. Stored
-    // keys stay fixed so renaming a tier never moves a user's configuration.
-    expect([...TIER_IDS]).toEqual(["storm", "gale", "breeze"])
-    expect(TIER_DISPLAY).toEqual(["breeze", "gale", "storm"])
-    expect(DEFAULT_TIER_NAMES).toEqual({ breeze: "haiku", gale: "sonnet", storm: "opus" })
-    expect(TIER_DISPLAY.map((tier) => tierLabel(tier))).toEqual(["Haiku", "Sonnet", "Opus"])
+  test("the default labels are Haiku / Sonnet / Opus, and the ids never move", () => {
+    // The id is what a client asks for, so it is the stored key. The label is display only, which
+    // is why renaming a tier never moves a user's configuration.
+    expect(TIER_IDS).toEqual(["haiku", "sonnet", "opus"])
+    expect(DEFAULT_TIER_LABELS).toEqual({ haiku: "Haiku", sonnet: "Sonnet", opus: "Opus" })
+    expect(TIER_IDS.map((tier) => tierLabel(tier))).toEqual(["Haiku", "Sonnet", "Opus"])
   })
 })

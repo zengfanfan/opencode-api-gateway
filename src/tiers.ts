@@ -1,57 +1,34 @@
 import type { UpstreamID } from "./upstream-id"
 
-/** Every tier that exists. Membership only; use TIER_DISPLAY for presentation order. */
-export const TIER_IDS = ["storm", "gale", "breeze"] as const
+/**
+ * Every tier that exists, cheapest first; this is also the order the page lists them in.
+ *
+ * These ids are the model ids a client asks for and they never change. A user edits the label, not
+ * the id, so nothing a client sends depends on what the page happens to display.
+ */
+export const TIER_IDS = ["haiku", "sonnet", "opus"] as const
 export type TierID = (typeof TIER_IDS)[number]
 
-/**
- * Language-model tiers read cheapest to most capable, so the page lists them the same way.
- * Kept separate from TIER_IDS so validation and storage never depend on display order.
- */
-export const TIER_DISPLAY = ["breeze", "gale", "storm"] as const satisfies readonly TierID[]
+/** What a tier is called unless the user renames it: its id, capitalized for display. */
+export const DEFAULT_TIER_LABELS: Record<TierID, string> = {
+  haiku: "Haiku",
+  sonnet: "Sonnet",
+  opus: "Opus",
+}
 
 /**
- * What a tier is called unless the user renames it. These names are also the model ids a client
- * asks for, so they are the one thing a user can change: a vendor product name makes a model
- * answer as that vendor (OpenCode writes the name into the system prompt).
+ * The stored keys earlier versions used. Read only: the shipped ids are the keys, so a label is
+ * display and nothing else. Kept so a data file written by an older build still loads.
  */
-export const DEFAULT_TIER_NAMES: Record<TierID, string> = {
+export const LEGACY_TIER_IDS: Record<string, TierID> = {
   breeze: "haiku",
   gale: "sonnet",
   storm: "opus",
 }
 
-/**
- * Renaming a tier must not move its configuration, so the stored keys stay the internal ids above
- * and only the name changes. These are the names earlier versions used, so an old data file and an
- * old client request keep resolving.
- */
-export const LEGACY_TIER_IDS: Record<string, TierID> = {
-  haiku: "breeze",
-  sonnet: "gale",
-  opus: "storm",
-  // The neutral names this gateway used for a while; kept so a saved config keeps resolving.
-  breeze: "breeze",
-  gale: "gale",
-  storm: "storm",
-}
-
-/** The names a client may currently ask for: the configured one, plus any historical alias. */
-export function tierNames(names: Record<TierID, string> = DEFAULT_TIER_NAMES): Record<string, TierID> {
-  const table: Record<string, TierID> = { ...LEGACY_TIER_IDS }
-  for (const tier of TIER_IDS) {
-    // The internal key always works: a tier that has been renamed must not become unreachable by
-    // the name its own storage and the model id started from.
-    table[tier] = tier
-    table[names[tier]] = tier
-  }
-  return table
-}
-
-/** The display label for a tier: its configured name, capitalized for the page. */
-export function tierLabel(tier: TierID, names: Record<TierID, string> = DEFAULT_TIER_NAMES): string {
-  const name = names[tier] ?? DEFAULT_TIER_NAMES[tier]
-  return name.charAt(0).toUpperCase() + name.slice(1)
+/** The display label for a tier: what the user set, or the default. */
+export function tierLabel(tier: TierID, labels: Record<TierID, string> = DEFAULT_TIER_LABELS): string {
+  return labels[tier] || DEFAULT_TIER_LABELS[tier]
 }
 
 export const STRENGTH_IDS = ["low", "medium", "high"] as const
@@ -137,29 +114,16 @@ export function isTierID(value: unknown): value is TierID {
   return typeof value === "string" && (TIER_IDS as readonly string[]).includes(value)
 }
 
-/** Resolves a client-supplied tier name (configured name, internal id, or an old one) to a tier. */
-export function tierFromName(value: unknown, names: Record<TierID, string> = DEFAULT_TIER_NAMES): TierID | undefined {
-  if (typeof value !== "string") return undefined
-  return tierNames(names)[value]
-}
-
 /**
- * Why one tier name is unacceptable, or undefined when it is fine.
+ * Why one tier label is unacceptable, or undefined when it is fine.
  *
- * The name becomes a model id and a URL segment, so the allowed set is narrow on purpose. Colliding
- * with a strength would make `low` ambiguous between a tier and a strength, and colliding with a
- * name some other tier already answers to would make one of them unreachable.
+ * A label is display only, so it may be any language and any case. Two tiers sharing one would be
+ * indistinguishable in the model selector, so that is the only shape rule.
  */
-export function tierNameProblem(name: string, tier: TierID, others: string[]): string | undefined {
-  // A tier may always keep its own key or answer to a name that already resolves to it: putting the
-  // default back must never be an error.
-  if (name === tier || LEGACY_TIER_IDS[name] === tier) return undefined
-  if (!/^[a-z][a-z0-9-]{0,23}$/.test(name)) {
-    return "must start with a letter and use only a-z, 0-9 and -"
-  }
-  if (name === "low" || name === "medium" || name === "high") return "collides with a strength name"
-  if (others.includes(name)) return "is already used by another tier"
-  if (name in LEGACY_TIER_IDS) return "is reserved for another tier"
+export function labelProblem(label: string, others: string[]): string | undefined {
+  if (!label) return "is required"
+  if (label.length > 40) return "must be at most 40 characters"
+  if (others.includes(label)) return "is already used by another tier"
   return undefined
 }
 
@@ -172,8 +136,8 @@ export function isStrengthID(value: unknown): value is StrengthID {
  * the model+effort shape instead of failing: a user file written by the previous version keeps
  * working. Any cell that cannot be understood fails the whole table.
  *
- * Tier keys were renamed too (a vendor name made the model answer as that vendor's product), so a
- * file written before the rename is read by its old keys and produces the new ones.
+ * The keys were renamed once, so a file written before that is read by its old keys and produces
+ * the shipped ones.
  */
 export function validateTiers(value: unknown): TierTable | undefined {
   if (typeof value !== "object" || value === null) return undefined

@@ -366,7 +366,7 @@ describe("store multi-upstream", () => {
       keys: [{ id: "key_a", label: "Go #1", key: "oc_sk_a", upstream: "go", createdAt: 1 }],
     })
     expect(store.open()).toBe(true)
-    expect(store.tiers.storm.low).toEqual({
+    expect(store.tiers.opus.low).toEqual({
       go: { id: "deepseek-v4.1-flash", effort: "low" },
       cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
@@ -379,7 +379,7 @@ describe("store multi-upstream", () => {
       enabled: true,
       clientKey,
       keys: [{ id: "key_a", label: "Go #1", key: "oc_sk_a", upstream: "go", createdAt: 1 }],
-      tiers: { storm: { low: { go: "x", cc: null } } },
+      tiers: { opus: { low: { go: "x", cc: null } } },
     })
     expect(store.open()).toBe(true)
     expect(store.statusView.recovery?.type).toBe("backup-corrupt")

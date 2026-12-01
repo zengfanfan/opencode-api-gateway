@@ -137,7 +137,7 @@ describe("gateway routes", () => {
     expect(config.baseURLs.gemini).toBe(`http://127.0.0.1:${gateway.port}/google/v1beta`)
     expect(config.gateway.owner).toBe(true)
     // The page reads tiers cheapest to most capable and strengths weakest to strongest.
-    expect(config.tierMeta.tiers.map((tier: any) => tier.id)).toEqual(["breeze", "gale", "storm"])
+    expect(config.tierMeta.tiers.map((tier: any) => tier.id)).toEqual(["haiku", "sonnet", "opus"])
     expect(config.tierMeta.strengths.map((item: any) => item.id)).toEqual(["low", "medium", "high"])
 
     const usage = await fetch(`${base(gateway)}/usage`).then((response) => response.json() as Promise<any>)
@@ -245,7 +245,7 @@ describe("gateway routes", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       })
-    const before = store.tiers.storm.low
+    const before = store.tiers.opus.low
     expect(before).toEqual({
       go: { id: "deepseek-v4.1-flash", effort: "low" },
       cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
@@ -253,18 +253,18 @@ describe("gateway routes", () => {
 
     // Only `go`: the CC mapping must survive, or one edit silently erases the fallback.
     const partial = (await (
-      await save({ tier: "storm", strength: "low", go: { id: "claude-haiku-5-5", effort: "high" } })
+      await save({ tier: "opus", strength: "low", go: { id: "claude-haiku-5-5", effort: "high" } })
     ).json()) as any
-    expect(partial.tiers.storm.low).toEqual({
+    expect(partial.tiers.opus.low).toEqual({
       go: { id: "claude-haiku-5-5", effort: "high" },
       cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
 
     // An explicit null still clears it.
     const cleared = (await (
-      await save({ tier: "storm", strength: "low", go: { id: "claude-haiku-5-5", effort: "high" }, cc: null })
+      await save({ tier: "opus", strength: "low", go: { id: "claude-haiku-5-5", effort: "high" }, cc: null })
     ).json()) as any
-    expect(cleared.tiers.storm.low).toEqual({ go: { id: "claude-haiku-5-5", effort: "high" }, cc: { id: null, effort: null } })
+    expect(cleared.tiers.opus.low).toEqual({ go: { id: "claude-haiku-5-5", effort: "high" }, cc: { id: null, effort: null } })
   })
 
   test("a model saved without an effort keeps the cell's previous effort", async () => {
@@ -277,37 +277,36 @@ describe("gateway routes", () => {
         body: JSON.stringify(body),
       })
     // Choosing a different model through a script that only sends the id must not lose the effort.
-    const result = (await (await save({ tier: "storm", strength: "high", go: "claude-haiku-5-5" })).json()) as any
-    expect(result.tiers.storm.high.go).toEqual({ id: "claude-haiku-5-5", effort: "max" })
+    const result = (await (await save({ tier: "opus", strength: "high", go: "claude-haiku-5-5" })).json()) as any
+    expect(result.tiers.opus.high.go).toEqual({ id: "claude-haiku-5-5", effort: "max" })
   })
 
-  test("renames a tier and rejects a name that would make one unreachable", async () => {
+  test("renames a tier's label and rejects a label that would collide", async () => {
     const { store } = tempStore()
     const { gateway } = await start(store)
     const rename = (body: unknown) =>
-      fetch(`${base(gateway)}/admin/tier-names`, {
+      fetch(`${base(gateway)}/admin/tier-labels`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       })
 
-    const ok = (await (await rename({ tier: "gale", name: "mid" })).json()) as any
-    expect(ok.tierNames.gale).toBe("mid")
-    expect(store.tierNames.gale).toBe("mid")
-    // The stored mapping must not have moved: a rename is not a reconfiguration.
-    expect(store.tiers.gale).toEqual(defaultTiers().gale)
+    const ok = (await (await rename({ tier: "sonnet", label: "Mid" })).json()) as any
+    expect(ok.tierLabels.sonnet).toBe("Mid")
+    expect(store.tierLabels.sonnet).toBe("Mid")
+    // The stored mapping must not have moved: a label is display only.
+    expect(store.tiers.sonnet).toEqual(defaultTiers().sonnet)
 
-    // A name the page would show must actually work, so these are errors rather than fallbacks.
-    expect((await rename({ tier: "gale", name: "haiku" })).status).toBe(400)
-    expect((await rename({ tier: "storm", name: "mid" })).status).toBe(400)
-    expect((await rename({ tier: "storm", name: "low" })).status).toBe(400)
-    expect((await rename({ tier: "storm", name: "" })).status).toBe(400)
-    expect((await rename({ tier: "nope", name: "fine" })).status).toBe(400)
-    expect(store.tierNames.storm).toBe("opus")
+    // A label is display only, so any language is fine; only an empty or duplicate one is refused.
+    expect((await rename({ tier: "sonnet", label: "  " })).status).toBe(400)
+    expect((await rename({ tier: "opus", label: "Mid" })).status).toBe(400)
+    expect((await rename({ tier: "opus", label: "便宜档" })).status).toBe(200)
+    expect((await rename({ tier: "nope", label: "Fine" })).status).toBe(400)
+    expect(store.tierLabels.opus).toBe("便宜档")
 
     // Putting the default back is always allowed.
-    const back = (await (await rename({ tier: "gale", name: "sonnet" })).json()) as any
-    expect(back.tierNames.gale).toBe("sonnet")
+    const back = (await (await rename({ tier: "sonnet", label: "Sonnet" })).json()) as any
+    expect(back.tierLabels.sonnet).toBe("Sonnet")
   })
 
   test("rejects non-json admin writes and bad paths", async () => {

@@ -1,4 +1,4 @@
-﻿import { describe, expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 import { parseOptions } from "../src/config"
 import { Pool } from "../src/pool"
 import type { StoredKey } from "../src/store-file"

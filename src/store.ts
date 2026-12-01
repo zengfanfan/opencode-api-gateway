@@ -17,7 +17,7 @@ import { KeyError, StoreError, type KeyErrorCode, type StoreErrorCode } from "./
 import { readOrCreateData, type RecoveryHooks, type StoreRecovery } from "./store-recovery"
 import { logFailure } from "./log"
 import { maskKey } from "./redact"
-import { DEFAULT_TIER_NAMES, TIER_IDS, defaultTiers, tierNameProblem, type StrengthID, type TierID, type TierSlot, type TierTable } from "./tiers"
+import { DEFAULT_TIER_LABELS, TIER_IDS, defaultTiers, labelProblem, type StrengthID, type TierID, type TierSlot, type TierTable } from "./tiers"
 import type { UpstreamID } from "./upstream-id"
 
 export const MAX_KEYS_PER_UPSTREAM = 20
@@ -151,19 +151,19 @@ export class Store {
     return this.data?.tiers ?? defaultTiers()
   }
 
-  /** Always every tier: an unnamed or unusable one answers to its default. */
-  get tierNames(): Record<TierID, string> {
-    const names = { ...DEFAULT_TIER_NAMES }
+  /** Always every tier: an unset or unusable label falls back to its default. */
+  get tierLabels(): Record<TierID, string> {
+    const labels = { ...DEFAULT_TIER_LABELS }
     for (const tier of TIER_IDS) {
-      const saved = this.data?.tierNames?.[tier]
-      if (saved && !tierNameProblem(saved, tier, [])) names[tier] = saved
+      const saved = this.data?.tierLabels?.[tier]
+      if (saved && !labelProblem(saved, [])) labels[tier] = saved
     }
-    return names
+    return labels
   }
 
-  setTierName(tier: TierID, name: string): void {
+  setTierLabel(tier: TierID, label: string): void {
     this.mutate((data) => {
-      data.tierNames = { ...data.tierNames, [tier]: name }
+      data.tierLabels = { ...data.tierLabels, [tier]: label }
     })
   }
 

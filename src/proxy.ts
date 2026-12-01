@@ -30,7 +30,7 @@ import { limitedFor, limitedResponse, noKeyResponse, unauthorized } from "./prox
 import { UPSTREAM_IDS, UPSTREAM_LABELS, type UpstreamID } from "./upstream-id"
 import { parseTierModel, routeTier, unsupportedAction } from "./tier-route"
 import { modelListResponse, type ModelListShape } from "./model-list"
-import { TIER_DISPLAY } from "./tiers"
+import { TIER_IDS } from "./tiers"
 import { usableTiers } from "./visibility"
 
 export const MAX_PROXY_BODY = 64 * 1024 * 1024
@@ -86,8 +86,8 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
         cc: deps.ccModels?.() ?? [],
         ready: (deps.goCatalog?.() ?? []).length > 0 || (deps.ccModels?.() ?? []).length > 0,
       }
-      const ids = usableTiers(deps.store.tiers, declarations, TIER_DISPLAY)
-      const body = modelListResponse({ shape: listed.shape, id: listed.id, ids }, deps.store.tierNames)
+      const ids = usableTiers(deps.store.tiers, declarations, TIER_IDS)
+      const body = modelListResponse({ shape: listed.shape, id: listed.id, ids }, deps.store.tierLabels)
       if (!body) return jsonResponse({ error: { type: "NotFound", message: "No such model" } }, 404)
       return jsonResponse(body)
     }
@@ -123,7 +123,7 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
     }
     // A request either names one of our tiers (`breeze`, plus the variant's effort in the body) or a
     // legacy model id.
-    const parsed = parseTierModel(requested, bodyRecord(text), deps.store.tierNames)
+    const parsed = parseTierModel(requested, bodyRecord(text))
     if (parsed) {
       return await routeTier(parsed, request, target, original, text, {
         deps,

@@ -6,7 +6,6 @@ export const scriptJs = `(() => {
   let timer = null;
   let catalog = { go: [], cc: [] };
 
-  const platformLabels = { go: "OpenCode Go", cc: "Command Code" };
 
   function message(text, kind) {
     const node = $("message");
@@ -157,33 +156,35 @@ export const scriptJs = `(() => {
         const row = document.createElement("tr");
         const tierCell = document.createElement("td");
         if (first) {
-          // The name covers all three strengths, so only the first row of the group carries it.
+          // The label covers all three strengths, so only the first row of the group carries it.
+          // The model id beside it never changes: it is what a client sends.
           const input = document.createElement("input");
-          input.value = tier.name;
+          input.value = tier.label;
           input.required = true;
-          input.maxLength = 24;
-          input.setAttribute("aria-label", tier.label + " name");
-          input.className = "tier-name";
-          const saveName = async () => {
-            const name = input.value.trim();
-            if (!name || name === tier.name) {
-              input.value = tier.name;
+          input.maxLength = 40;
+          input.setAttribute("aria-label", tier.id + " label");
+          input.className = "tier-label";
+          const saveLabel = async () => {
+            const label = input.value.trim();
+            if (!label) {
+              input.value = tier.label;
               return;
             }
+            if (label === tier.label) return;
             try {
-              await json("/admin/tier-names", {
+              await json("/admin/tier-labels", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
-                body: JSON.stringify({ tier: tier.id, name }),
+                body: JSON.stringify({ tier: tier.id, label }),
               });
-              message(tier.label + " renamed to " + name + ".", "ok");
+              message(tier.id + " renamed to " + label + ".", "ok");
               await loadConfig().catch(() => {});
             } catch (error) {
               message(error.message, "bad");
-              input.value = tier.name;
+              input.value = tier.label;
             }
           };
-          input.addEventListener("change", saveName);
+          input.addEventListener("change", saveLabel);
           input.addEventListener("keydown", (event) => {
             if (event.key === "Enter") input.blur();
           });
@@ -242,7 +243,7 @@ export const scriptJs = `(() => {
       }
     }
     $("tiersMeta").textContent =
-      "The Tier name is the model id a client sends, and it covers all three strengths. " +
+      "The Tier label is display only and covers all three strengths; the model id stays haiku, sonnet or opus. " +
       "Each cell sends its own model and effort; a model that lists no efforts receives no reasoning_effort. " +
       "The Low/Medium/High position only decides which cell OpenCode picked.";
   }

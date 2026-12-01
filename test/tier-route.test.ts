@@ -103,25 +103,25 @@ afterEach(() => {
 
 describe("tier model names", () => {
   test("accepts hash, dash and bare forms", () => {
-    expect(parseTierModel("storm")).toEqual({ tier: "storm", strength: "medium" })
-    expect(parseTierModel("storm#high")).toEqual({ tier: "storm", strength: "high" })
-    expect(parseTierModel("gale-low")).toEqual({ tier: "gale", strength: "low" })
-    expect(parseTierModel("breeze_high")).toEqual({ tier: "breeze", strength: "high" })
+    expect(parseTierModel("opus")).toEqual({ tier: "opus", strength: "medium" })
+    expect(parseTierModel("opus#high")).toEqual({ tier: "opus", strength: "high" })
+    expect(parseTierModel("sonnet-low")).toEqual({ tier: "sonnet", strength: "low" })
+    expect(parseTierModel("haiku_high")).toEqual({ tier: "haiku", strength: "high" })
   })
 
   test("reads the strength from the effort a real client sends", () => {
-    // OpenCode sends `breeze` plus the chosen variant's settings, never the name `breeze#high`.
-    expect(parseTierModel("storm", { reasoning_effort: "low" })).toEqual({ tier: "storm", strength: "low" })
-    expect(parseTierModel("storm", { reasoning_effort: "high" })).toEqual({ tier: "storm", strength: "medium" })
-    expect(parseTierModel("storm", { reasoning_effort: "max" })).toEqual({ tier: "storm", strength: "high" })
-    expect(parseTierModel("storm", { reasoning_effort: "xhigh" })).toEqual({ tier: "storm", strength: "medium" })
-    expect(parseTierModel("storm", {})).toEqual({ tier: "storm", strength: "medium" })
+    // OpenCode sends `haiku` plus the chosen variant's settings, never the name `haiku#high`.
+    expect(parseTierModel("opus", { reasoning_effort: "low" })).toEqual({ tier: "opus", strength: "low" })
+    expect(parseTierModel("opus", { reasoning_effort: "high" })).toEqual({ tier: "opus", strength: "medium" })
+    expect(parseTierModel("opus", { reasoning_effort: "max" })).toEqual({ tier: "opus", strength: "high" })
+    expect(parseTierModel("opus", { reasoning_effort: "xhigh" })).toEqual({ tier: "opus", strength: "medium" })
+    expect(parseTierModel("opus", {})).toEqual({ tier: "opus", strength: "medium" })
   })
 
   test("leaves ordinary model ids alone", () => {
     expect(parseTierModel("deepseek-v4.1-flash")).toBeUndefined()
-    expect(parseTierModel("storm#max")).toBeUndefined()
-    expect(parseTierModel("gpt-storm")).toBeUndefined()
+    expect(parseTierModel("opus#max")).toBeUndefined()
+    expect(parseTierModel("gpt-5")).toBeUndefined()
   })
 })
 
@@ -135,7 +135,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return sse()
       }),
     )
-    const response = await proxy(request(value.store, "storm#high"), target)
+    const response = await proxy(request(value.store, "opus#high"), target)
     expect(response.status).toBe(200)
     expect(seen).toHaveLength(1)
     expect(seen[0]!.url).toContain("opencode.ai")
@@ -151,8 +151,8 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return sse()
       }),
     )
-    // This is what OpenCode actually sends for the `breeze` + `high` variant.
-    const response = await proxy(request(value.store, "storm", { reasoning_effort: "max" }), target)
+    // This is what OpenCode actually sends for the `haiku` + `high` variant.
+    const response = await proxy(request(value.store, "opus", { reasoning_effort: "max" }), target)
     expect(response.status).toBe(200)
     expect(JSON.parse(bodies[0]!)).toMatchObject({ model: "deepseek-v4.1-flash", reasoning_effort: "max" })
   })
@@ -166,7 +166,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return sse()
       }),
     )
-    await proxy(request(value.store, "gale", { reasoning_effort: "low" }), target)
+    await proxy(request(value.store, "sonnet", { reasoning_effort: "low" }), target)
     expect(JSON.parse(bodies[0]!).reasoning_effort).toBe("low")
   })
 
@@ -182,7 +182,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       }),
     )
     const response = await proxy(
-      request(value.store, "storm", {
+      request(value.store, "opus", {
         seed: 42,
         logprobs: true,
         top_logprobs: 5,
@@ -213,8 +213,8 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       }),
     )
     const body = { max_tokens: 64, temperature: 0.5, user: "u-1", metadata: { trace: "t-1" } }
-    await proxy(request(value.store, "storm#low", body), target)
-    await proxy(request(value.store, "storm#low", body), target)
+    await proxy(request(value.store, "opus#low", body), target)
+    await proxy(request(value.store, "opus#low", body), target)
     expect(JSON.parse(bodies[0]!)).toEqual(JSON.parse(bodies[1]!))
   })
 
@@ -227,8 +227,8 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return sse()
       }),
     )
-    await proxy(request(value.store, "gale"), target)
-    await proxy(request(value.store, "gale#low"), target)
+    await proxy(request(value.store, "sonnet"), target)
+    await proxy(request(value.store, "sonnet#low"), target)
     expect(JSON.parse(bodies[0]!).reasoning_effort).toBe("high")
     expect(JSON.parse(bodies[1]!).reasoning_effort).toBe("low")
   })
@@ -243,7 +243,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return sse()
       }),
     )
-    const response = await proxy(request(value.store, "breeze#high"), target)
+    const response = await proxy(request(value.store, "haiku#high"), target)
     expect(response.status).toBe(200)
     expect(seen).toHaveLength(1)
     expect(seen[0]!.url).toBe("https://api.commandcode.ai/provider/v1/chat/completions")
@@ -263,7 +263,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return item.url.includes("commandcode") ? sse() : new Response("limited", { status: 429 })
       }),
     )
-    const response = await proxy(request(value.store, "storm#low"), target)
+    const response = await proxy(request(value.store, "opus#low"), target)
     expect(response.status).toBe(200)
     expect(urls).toHaveLength(2)
     expect(urls[1]).toContain("commandcode")
@@ -271,7 +271,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
 
   test("never touches Command Code when the cell has no CC mapping", async () => {
     const value = setup(0, 1)
-    value.store.setTier("storm", "high", { go: { id: "deepseek-v4.1-flash", effort: "max" }, cc: { id: null, effort: null } })
+    value.store.setTier("opus", "high", { go: { id: "deepseek-v4.1-flash", effort: "max" }, cc: { id: null, effort: null } })
     const urls: string[] = []
     const proxy = createProxy(
       deps(value, async (input) => {
@@ -279,7 +279,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return sse()
       }),
     )
-    const response = await proxy(request(value.store, "storm#high"), target)
+    const response = await proxy(request(value.store, "opus#high"), target)
     // No Go key and no CC mapping: the request fails instead of borrowing the CC pool.
     expect(response.status).toBe(503)
     expect(urls).toEqual([])
@@ -287,9 +287,9 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
 
   test("answers 503 when the whole cell is empty", async () => {
     const value = setup(1, 1)
-    value.store.setTier("gale", "medium", { go: { id: null, effort: null }, cc: { id: null, effort: null } })
+    value.store.setTier("sonnet", "medium", { go: { id: null, effort: null }, cc: { id: null, effort: null } })
     const proxy = createProxy(deps(value, async () => sse()))
-    const response = await proxy(request(value.store, "gale"), target)
+    const response = await proxy(request(value.store, "sonnet"), target)
     expect(response.status).toBe(503)
     expect(((await response.json()) as any).error.type).toBe("TierUnconfigured")
   })
@@ -307,7 +307,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
-      body: JSON.stringify({ model: "storm#high", max_tokens: 64, messages: [{ role: "user", content: "hi" }] }),
+      body: JSON.stringify({ model: "opus#high", max_tokens: 64, messages: [{ role: "user", content: "hi" }] }),
     })
     const response = await proxy(anthropicRequest, { path: "/anthropic/v1/messages", search: "" })
     expect(response.status).toBe(200)
@@ -342,7 +342,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": value.store.clientKey },
-        body: JSON.stringify({ model: "storm", contents: [{ role: "user", parts: [{ text: "hi" }] }] }),
+        body: JSON.stringify({ model: "opus", contents: [{ role: "user", parts: [{ text: "hi" }] }] }),
       },
     ]) as Request
     const response = await proxy(googleRequest, {
@@ -352,14 +352,14 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
     expect(response.status).toBe(200)
     const sent = JSON.parse(bodies[0]!)
     expect(sent.reasoning_effort).toBeUndefined()
-    const stored = value.store.tiers.storm.medium.go.effort
+    const stored = value.store.tiers.opus.medium.go.effort
     expect(sent.generationConfig.thinkingConfig.thinkingBudget).toBe(16384)
     expect(sent.generationConfig.thinkingConfig.includeThoughts).toBe(true)
     expect(stored).toBe("high")
     // Gemini takes the model from the URL, so the path must name the mapped upstream model.
     const called = urls[0]!
     expect(called).toContain("/models/deepseek-v4.1-flash:generateContent")
-    expect(called).not.toContain("/models/storm:")
+    expect(called).not.toContain("/models/opus:")
   })
 
   test("OpenAI keeps the plain reasoning_effort field", async () => {
@@ -371,7 +371,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return sse()
       }),
     )
-    await proxy(request(value.store, "storm#high"), target)
+    await proxy(request(value.store, "opus#high"), target)
     const sent = JSON.parse(bodies[0]!)
     expect(sent.reasoning_effort).toBe("max")
     expect(sent.thinking).toBeUndefined()
@@ -388,11 +388,11 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return new Response('data: {"type":"message_stop"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } })
       }, messagesOnly),
     )
-    value.store.tiers.storm.high.go.effort = null
+    value.store.tiers.opus.high.go.effort = null
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
-      body: JSON.stringify({ model: "storm#high", max_tokens: 64, messages: [{ role: "user", content: "hi" }] }),
+      body: JSON.stringify({ model: "opus#high", max_tokens: 64, messages: [{ role: "user", content: "hi" }] }),
     })
     await proxy(anthropicRequest, { path: "/anthropic/v1/messages", search: "" })
     const sent = JSON.parse(bodies[0]!)
@@ -411,11 +411,11 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return new Response('data: {"type":"message_stop"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } })
       }, messagesOnly),
     )
-    value.store.tiers.storm.high.go.effort = "thinking"
+    value.store.tiers.opus.high.go.effort = "thinking"
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
-      body: JSON.stringify({ model: "storm#high", max_tokens: 64, messages: [{ role: "user", content: "hi" }] }),
+      body: JSON.stringify({ model: "opus#high", max_tokens: 64, messages: [{ role: "user", content: "hi" }] }),
     })
     await proxy(anthropicRequest, { path: "/anthropic/v1/messages", search: "" })
     const sent = JSON.parse(bodies[0]!)
@@ -451,9 +451,9 @@ describe("translated cells", () => {
       }),
     )
     // Go has no key, so the Command Code cell serves it.
-    value.store.tiers.gale.high.cc = { id: "claude-haiku-5-5", effort: "xhigh" }
+    value.store.tiers.sonnet.high.cc = { id: "claude-haiku-5-5", effort: "xhigh" }
     const response = await proxy(
-      request(value.store, "gale#high", {
+      request(value.store, "sonnet#high", {
         messages: [
           { role: "system", content: "be brief" },
           { role: "user", content: "hi" },
@@ -492,12 +492,12 @@ describe("translated cells", () => {
         )
       }),
     )
-    value.store.tiers.gale.high.cc = { id: "deepseek/deepseek-v4.1-flash", effort: "high" }
+    value.store.tiers.sonnet.high.cc = { id: "deepseek/deepseek-v4.1-flash", effort: "high" }
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
       body: JSON.stringify({
-        model: "gale#high",
+        model: "sonnet#high",
         max_tokens: 128,
         system: "be brief",
         messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
@@ -520,14 +520,14 @@ describe("routing decisions a cell must not improvise", () => {
     // Requirement A4.2. 503 would send the caller into a retry loop that can never succeed.
     const value = setup(1, 1)
     // Both halves mapped to a model that declares nothing, so there is no endpoint to try.
-    value.store.tiers.storm.high.go = { id: "silent", effort: "max" }
-    value.store.tiers.storm.high.cc = { id: "silent", effort: "max" }
+    value.store.tiers.opus.high.go = { id: "silent", effort: "max" }
+    value.store.tiers.opus.high.cc = { id: "silent", effort: "max" }
     const proxy = createProxy(
       deps(value, async () => {
         throw new Error("no upstream may be contacted")
       }, [{ id: "silent", name: "Silent", apis: [] }]),
     )
-    const response = await proxy(request(value.store, "storm#high"), target)
+    const response = await proxy(request(value.store, "opus#high"), target)
     expect(response.status).toBe(400)
     expect(((await response.json()) as any).error.type).toBe("UnsupportedModel")
   })
@@ -542,7 +542,7 @@ describe("routing decisions a cell must not improvise", () => {
         return sse()
       }, [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: [] }]),
     )
-    const response = await proxy(request(value.store, "storm#high"), target)
+    const response = await proxy(request(value.store, "opus#high"), target)
     expect(response.status).toBe(200)
     expect(seen).toHaveLength(1)
     expect(seen[0]).toContain("commandcode")
@@ -562,7 +562,7 @@ describe("routing decisions a cell must not improvise", () => {
         return sse()
       }),
     )
-    const response = await proxy(request(value.store, "storm#high"), target)
+    const response = await proxy(request(value.store, "opus#high"), target)
     expect(response.status).toBe(200)
     expect(seen).toHaveLength(2)
     expect(seen[0]).toContain("opencode.ai")
@@ -579,7 +579,7 @@ describe("routing decisions a cell must not improvise", () => {
         return sse()
       }),
     )
-    await proxy(request(value.store, "storm#high"), target)
+    await proxy(request(value.store, "opus#high"), target)
     expect(seen).toHaveLength(1)
     expect(seen[0]).toContain("/chat/completions")
     expect(seen[0]).not.toContain("/messages")
@@ -595,7 +595,7 @@ describe("routing decisions a cell must not improvise", () => {
         return sse()
       }, [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions", "messages"] }]),
     )
-    for (let run = 0; run < 3; run++) await proxy(request(value.store, "storm#high"), target)
+    for (let run = 0; run < 3; run++) await proxy(request(value.store, "opus#high"), target)
     expect(new Set(seen).size).toBe(1)
     // `messages` outranks `chat-completions` in the declaration order, so that is what it picks.
     expect(seen[0]).toContain("/messages")

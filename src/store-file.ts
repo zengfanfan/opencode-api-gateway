@@ -36,10 +36,11 @@ export interface DataFile {
   /** Breeze/Gale/Storm x Low/Medium/High -> upstream model ids. */
   tiers: TierTable
   /**
-   * What each tier is called, when it is not the default. Stored here rather than in the plugin
-   * options so the page can rename a tier without editing `opencode.json` and restarting.
+   * What each tier is called on screen, when it is not the default. Display only: the tier keys and
+   * the model ids a client sends never change. Stored here so the page can rename a tier without
+   * editing `opencode.json` and restarting.
    */
-  tierNames?: Partial<Record<TierID, string>>
+  tierLabels?: Partial<Record<TierID, string>>
 }
 
 export type FileRead =
@@ -79,7 +80,7 @@ export function validateData(value: unknown): DataFile | undefined {
   const enabled = data.version === 3 ? (data.enabled as boolean) : true
   const tiers = data.version === 3 ? validateTiers(data.tiers) : defaultTiers()
   if (!tiers) return undefined
-  const tierNames = readTierNames(data.tierNames)
+  const tierLabels = readTierLabels(data.tierLabels)
   const keys: StoredKey[] = []
   const ids = new Set<string>()
   for (const item of data.keys) {
@@ -105,14 +106,14 @@ export function validateData(value: unknown): DataFile | undefined {
       ...(workspaceID === undefined ? {} : { workspaceID }),
     })
   }
-  return { version: 3, enabled, clientKey: data.clientKey, keys, tiers, ...(tierNames ? { tierNames } : {}) }
+  return { version: 3, enabled, clientKey: data.clientKey, keys, tiers, ...(tierLabels ? { tierLabels } : {}) }
 }
 
 /**
- * Reads the saved tier names. Only the shape is checked here; whether a name is usable is decided
+ * Reads the saved tier labels. Only the shape is checked here; whether a label is usable is decided
  * by the store, so the rule lives in one place.
  */
-function readTierNames(value: unknown): Partial<Record<TierID, string>> | undefined {
+function readTierLabels(value: unknown): Partial<Record<TierID, string>> | undefined {
   if (typeof value !== "object" || value === null) return undefined
   const source = value as Record<string, unknown>
   const names: Partial<Record<TierID, string>> = {}

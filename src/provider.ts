@@ -7,7 +7,7 @@ import { tierUsable, modelUsable } from "./visibility"
 import type { Store } from "./store"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
 import {
-  DEFAULT_TIER_NAMES,
+  DEFAULT_TIER_LABELS,
   STRENGTH_EFFORT,
   STRENGTH_IDS,
   STRENGTH_LABELS,
@@ -39,7 +39,7 @@ export interface ProviderDeps {
   /** The Go model declarations. Absent means no filter is applied yet. */
   goCatalog?(): readonly GoModel[]
   /** What each tier is called; absent means the defaults. */
-  tierNames?(): Record<TierID, string>
+  tierLabels?(): Record<TierID, string>
   catalogStatus(): import("./catalog").CatalogView
 }
 
@@ -103,7 +103,6 @@ export function createProviderTransform(deps: ProviderDeps) {
       editor.remove(GATEWAY_ID)
       return
     }
-    const used = new Set<string>()
     const skipped: string[] = []
     const providerBase = source ? mapBaseURL(stringSetting(source.provider.settings?.baseURL), port) : undefined
     const provider = providerInfo(source, port, providerBase)
@@ -112,21 +111,18 @@ export function createProviderTransform(deps: ProviderDeps) {
       const variants = tierVariants(tiers, tier)
       // The model selector and the HTTP list answer the same question, so they answer it the
       // same way: a tier is offered only when a mapped model declares an API we can speak.
-      const names = deps.tierNames?.() ?? DEFAULT_TIER_NAMES
+      const labels = deps.tierLabels?.() ?? DEFAULT_TIER_LABELS
       if (!tierUsable(tier, tiers, declarations)) {
-        skipped.push(`${tierLabel(tier, names)} (not usable)`)
+        skipped.push(`${tierLabel(tier, labels)} (not usable)`)
         continue
       }
-      const name = names[tier] ?? DEFAULT_TIER_NAMES[tier]
-      if (used.has(name)) continue
-      used.add(name)
       models.push({
-        // The id is what a client sends back, so it has to be the configured name.
-        id: name as Model.ID,
-        modelID: name as Model.ID,
+        // The id is what a client sends back and never changes; the label is only display.
+        id: tier as Model.ID,
+        modelID: tier as Model.ID,
         providerID: GATEWAY_ID as unknown as Provider.ID,
         type: "chat",
-        name: tierLabel(tier, names),
+        name: tierLabel(tier, labels),
         package: "@opencode/ai/providers/openai-compatible",
         settings: {
           baseURL: providerBase ?? `http://127.0.0.1:${port}/v1`,

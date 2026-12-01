@@ -240,47 +240,57 @@ async function main() {
 
       const meta = (await (await fetch(`${base}/admin/config`, { headers: auth })).json()) as any
       check(
-        "the config page is told the names",
-        JSON.stringify(meta.tierMeta.tiers.map((item: any) => item.name)) === JSON.stringify(["haiku", "sonnet", "opus"]),
+        "the config page is told the labels",
+        JSON.stringify(meta.tierMeta.tiers.map((item: any) => item.label)) === JSON.stringify(["Haiku", "Sonnet", "Opus"]),
         JSON.stringify(meta.tierMeta.tiers),
+      )
+      check(
+        "the config page identifies each tier by the id a client sends",
+        JSON.stringify(meta.tierMeta.tiers.map((item: any) => item.id)) === JSON.stringify(["haiku", "sonnet", "opus"]),
       )
     }
 
-    console.log("\nrenaming a tier from the config page")
+    console.log("\nrenaming a tier label from the config page")
     {
       const rename = (body: unknown) =>
-        fetch(`${base}/admin/tier-names`, {
+        fetch(`${base}/admin/tier-labels`, {
           method: "POST",
           headers: { ...auth, "content-type": "application/json" },
           body: JSON.stringify(body),
         })
 
-      const saved = await rename({ tier: "gale", name: "mid" })
+      const saved = await rename({ tier: "sonnet", label: "Mid" })
       check("the rename is accepted", saved.status === 200, String(saved.status))
 
       const ids = ((await (await fetch(`${base}/v1/models`, { headers: auth })).json()) as any).data.map(
         (item: any) => item.id,
       )
-      check("the list shows the new name", ids.includes("mid") && !ids.includes("sonnet"), JSON.stringify(ids))
-      check("the other tiers keep their names", ids.includes("haiku") && ids.includes("opus"), JSON.stringify(ids))
-      check("the new name is fetchable", (await fetch(`${base}/v1/models/mid`, { headers: auth })).status === 200)
+      check("the model ids do not change", JSON.stringify(ids) === JSON.stringify(["haiku", "sonnet", "opus"]), JSON.stringify(ids))
 
-      // The old client keeps working: the previous name still resolves to the same tier.
+      const names = ((await (await fetch(`${base}/v1/models`, { headers: auth })).json()) as any).data.map(
+        (item: any) => item.name,
+      )
+      check("the label is what the list displays", names.includes("Mid"), JSON.stringify(names))
+
+      // A client keeps sending the id, so the rename cannot break an existing caller.
       const old = await post("/v1/chat/completions", {
         model: "sonnet",
         messages: [{ role: "user", content: "hi" }],
         max_tokens: 8,
       })
-      check("a stale client still reaches its tier", old.status === 200, String(old.status))
+      check("a client still reaches its tier by id", old.status === 200, String(old.status))
 
-      const clash = await rename({ tier: "storm", name: "mid" })
-      check("a name another tier owns is rejected", clash.status === 400, String(clash.status))
-      const blank = await rename({ tier: "storm", name: "  " })
-      check("a blank name is rejected", blank.status === 400, String(blank.status))
+      const clash = await rename({ tier: "opus", label: "Mid" })
+      check("a label another tier owns is rejected", clash.status === 400, String(clash.status))
+      const blank = await rename({ tier: "opus", label: "  " })
+      check("a blank label is rejected", blank.status === 400, String(blank.status))
+      const translated = await rename({ tier: "opus", label: "便宜档" })
+      check("a label may be any language", translated.status === 200, String(translated.status))
 
       // Put it back so the rest of the run and any later run see the defaults.
-      const restored = await rename({ tier: "gale", name: "sonnet" })
+      const restored = await rename({ tier: "sonnet", label: "Sonnet" })
       check("the rename can be undone", restored.status === 200, String(restored.status))
+      await rename({ tier: "opus", label: "Opus" })
     }
 
     console.log("\nendpoints")
