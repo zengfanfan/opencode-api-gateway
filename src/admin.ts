@@ -16,10 +16,10 @@ import {
   STRENGTH_IDS,
   STRENGTH_LABELS,
   TIER_DISPLAY,
-  TIER_LABELS,
   STRENGTH_EFFORT,
   isStrengthID,
   isTierID,
+  tierLabel,
   type TierModel,
   type TierSlot,
 } from "./tiers"
@@ -302,7 +302,12 @@ function configResponse(context: AdminContext): unknown {
     enabled: context.config.enabled,
     tiers: context.store.tiers,
     tierMeta: {
-      tiers: TIER_DISPLAY.map((tier) => ({ id: tier, label: TIER_LABELS[tier] })),
+      tiers: TIER_DISPLAY.map((tier) => ({
+        // `id` is the internal key used by the store; `name` is what a client sends.
+        id: tier,
+        name: context.config.tierNames[tier],
+        label: tierLabel(tier, context.config.tierNames),
+      })),
       strengths: STRENGTH_IDS.map((strength) => ({
         id: strength,
         label: STRENGTH_LABELS[strength],

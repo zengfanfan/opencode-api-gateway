@@ -7,12 +7,13 @@ import { tierUsable, modelUsable } from "./visibility"
 import type { Store } from "./store"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
 import {
+  DEFAULT_TIER_NAMES,
   STRENGTH_EFFORT,
   STRENGTH_IDS,
   STRENGTH_LABELS,
   TIER_IDS,
-  TIER_LABELS,
   compareEffort,
+  tierLabel,
   tierModelFor,
   upstreamOrder,
   type StrengthID,
@@ -37,6 +38,8 @@ export interface ProviderDeps {
   catalog(): readonly CcModel[]
   /** The Go model declarations. Absent means no filter is applied yet. */
   goCatalog?(): readonly GoModel[]
+  /** What each tier is called; absent means the defaults. */
+  tierNames?(): Record<TierID, string>
   catalogStatus(): import("./catalog").CatalogView
 }
 
@@ -110,17 +113,19 @@ export function createProviderTransform(deps: ProviderDeps) {
       // The model selector and the HTTP list answer the same question, so they answer it the
       // same way: a tier is offered only when a mapped model declares an API we can speak.
       if (!tierUsable(tier, tiers, declarations)) {
-        skipped.push(`${TIER_LABELS[tier]} (not usable)`)
+        skipped.push(`${tierLabel(tier, deps.tierNames?.())} (not usable)`)
         continue
       }
-      if (used.has(tier)) continue
-      used.add(tier)
+      const name = deps.tierNames?.()[tier] ?? DEFAULT_TIER_NAMES[tier]
+      if (used.has(name)) continue
+      used.add(name)
       models.push({
-        id: tier as Model.ID,
-        modelID: tier as Model.ID,
+        // The id is what a client sends back, so it has to be the configured name.
+        id: name as Model.ID,
+        modelID: name as Model.ID,
         providerID: GATEWAY_ID as unknown as Provider.ID,
         type: "chat",
-        name: TIER_LABELS[tier],
+        name: tierLabel(tier, deps.tierNames?.()),
         package: "@opencode/ai/providers/openai-compatible",
         settings: {
           baseURL: providerBase ?? `http://127.0.0.1:${port}/v1`,

@@ -87,7 +87,7 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
         ready: (deps.goCatalog?.() ?? []).length > 0 || (deps.ccModels?.() ?? []).length > 0,
       }
       const ids = usableTiers(deps.store.tiers, declarations, TIER_DISPLAY)
-      const body = modelListResponse({ shape: listed.shape, id: listed.id, ids })
+      const body = modelListResponse({ shape: listed.shape, id: listed.id, ids }, deps.config.tierNames)
       if (!body) return jsonResponse({ error: { type: "NotFound", message: "No such model" } }, 404)
       return jsonResponse(body)
     }
@@ -123,7 +123,7 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
     }
     // A request either names one of our tiers (`breeze`, plus the variant's effort in the body) or a
     // legacy model id.
-    const parsed = parseTierModel(requested, bodyRecord(text))
+    const parsed = parseTierModel(requested, bodyRecord(text), deps.config.tierNames)
     if (parsed) {
       return await routeTier(parsed, request, target, original, text, {
         deps,

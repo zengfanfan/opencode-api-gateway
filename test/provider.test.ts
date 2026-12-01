@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createProviderTransform, effortFor, effortOfVariant, mapBaseURL } from "../src/provider"
-import { TIER_DISPLAY, TIER_IDS, TIER_LABELS, validateTiers } from "../src/tiers"
+import { TIER_DISPLAY, TIER_IDS, tierLabel, validateTiers } from "../src/tiers"
 import { Store } from "../src/store"
 import { emptyProviderStatus } from "../src/status"
 import type { ProviderEditor } from "@opencode/plugin/promise/provider"
@@ -377,7 +377,7 @@ describe("tier table persistence", () => {
     // of the rename, so a regression here would be silent and only visible in a chat.
     expect([...TIER_IDS]).toEqual(["storm", "gale", "breeze"])
     expect(TIER_DISPLAY).toEqual(["breeze", "gale", "storm"])
-    const labels = TIER_DISPLAY.map((tier) => TIER_LABELS[tier])
+    const labels = TIER_DISPLAY.map((tier) => tierLabel(tier))
     expect(labels).toEqual(["Breeze", "Gale", "Storm"])
   })
 })

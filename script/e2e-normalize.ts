@@ -15,7 +15,7 @@ const PACKAGE = process.env.PLUGIN_PACKAGE ?? resolve(import.meta.dir, "..")
 const CLI = resolve(import.meta.dir, "../../../cli/src/index.ts")
 const MONOREPO = await Bun.file(CLI).exists()
 const PASSWORD = "gateway-e2e-password"
-const MODEL = "opencode-api-gateway/breeze"
+const MODEL = "opencode-api-gateway/cheap"
 
 /** What the fake upstream received, so a check can assert on the wire instead of the reply. */
 interface Received {
@@ -85,7 +85,14 @@ async function prepare(upstreamPort: number) {
     JSON.stringify(
       {
         $schema: "https://opencode.ai/config.json",
-        plugins: [{ package: PACKAGE, options: { port: gatewayPort, dataFile } }],
+        plugins: [
+          {
+            package: PACKAGE,
+            // Renamed on purpose: the checks below assert the client-visible names come from here,
+            // not from the internal tier keys.
+            options: { port: gatewayPort, dataFile, tierNames: "cheap,mid,strong" },
+          },
+        ],
         provider: {
           "opencode-go": {
             name: "Test Go",
@@ -215,10 +222,10 @@ async function main() {
     {
       const openai = (await (await fetch(`${base}/v1/models`, { headers: auth })).json()) as any
       const ids = (openai.data ?? []).map((item: any) => item.id)
-      check("the list shows the tiers", ids.length > 0, JSON.stringify(ids))
+      check("the list shows the configured tier names", ids.length > 0, JSON.stringify(ids))
       check(
-        "the list shows nothing but tiers",
-        ids.every((id: string) => ["storm", "gale", "breeze"].includes(id)),
+        "the names come from the configuration, not the internal keys",
+        ids.every((id: string) => ["cheap", "mid", "strong"].includes(id)),
         JSON.stringify(ids),
       )
       check("no upstream model id or cc- prefix leaks", !/deepseek|cc-/.test(JSON.stringify(openai)))
@@ -227,21 +234,32 @@ async function main() {
       const anthropicIds = (anthropic.data ?? []).map((item: any) => item.id)
       check("both shapes list the same tiers", JSON.stringify(anthropicIds) === JSON.stringify(ids), JSON.stringify(anthropicIds))
 
-      check("a tier is fetchable by name", (await fetch(`${base}/v1/models/breeze`, { headers: auth })).status === 200)
+      check("a renamed tier is fetchable by name", (await fetch(`${base}/v1/models/mid`, { headers: auth })).status === 200)
+      check(
+        "the internal key is not a client name once renamed",
+        (await fetch(`${base}/v1/models/gale`, { headers: auth })).status === 404,
+      )
       check(
         "an upstream model id is a 404",
         (await fetch(`${base}/v1/models/deepseek-v4.1-flash`, { headers: auth })).status === 404,
       )
       check("the model endpoints need the client key", (await fetch(`${base}/v1/models`)).status === 401)
+
+      const meta = (await (await fetch(`${base}/admin/config`, { headers: auth })).json()) as any
+      check(
+        "the config page is told the configured names",
+        JSON.stringify(meta.tierMeta.tiers.map((item: any) => item.name)) === JSON.stringify(["cheap", "mid", "strong"]),
+        JSON.stringify(meta.tierMeta.tiers),
+      )
     }
 
     console.log("\nendpoints")
     {
-      const gemini = await post("/google/v1beta/models/breeze:generateContent", { contents: [] })
+      const gemini = await post("/google/v1beta/models/cheap:generateContent", { contents: [] })
       check("the removed Gemini entry is a 404", gemini.status === 404, String(gemini.status))
 
       for (const path of ["/v1/embeddings", "/v1/completions", "/anthropic/v1/messages/count_tokens"]) {
-        const response = await post(path, { model: "breeze", input: "hi" })
+        const response = await post(path, { model: "cheap", input: "hi" })
         check(`${path} is refused`, response.status === 400, String(response.status))
       }
     }
@@ -272,7 +290,7 @@ async function main() {
     {
       const before = fake.received.length
       const response = await post("/v1/chat/completions", {
-        model: "breeze",
+        model: "cheap",
         messages: [{ role: "user", content: "hi" }],
         stream: true,
         // Fields the IR does not carry. None of them may reach the upstream.
@@ -291,7 +309,7 @@ async function main() {
       }
       check(
         "the mapped model name was written",
-        typeof body.model === "string" && body.model !== "breeze" && body.model.length > 0,
+        typeof body.model === "string" && body.model !== "cheap" && body.model.length > 0,
         String(body.model),
       )
       check("the upstream-only reply field was dropped", !text.includes("system_fingerprint"))

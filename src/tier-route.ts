@@ -7,11 +7,12 @@ import { anthropicEffort, parseChatRequest, renderChatRequest, THINKING_BUDGET, 
 import type { UpstreamID } from "./upstream-id"
 import { sameShape, type ResponseShape } from "./translate-response"
 import {
+  DEFAULT_TIER_NAMES,
   STRENGTH_LABELS,
-  TIER_LABELS,
   isStrengthID,
-  isTierID,
   strengthFromEffort,
+  tierFromName,
+  tierLabel,
   tierModelFor,
   upstreamOrder,
   type StrengthID,
@@ -44,23 +45,32 @@ export interface TierRouteDeps {
 }
 
 /**
- * `breeze`, `breeze#high`, `breeze-medium` all resolve to a tier cell; anything else is a plain model id.
- * The body decides the strength when it carries one, because a real OpenCode client sends the
- * variant's effort rather than the variant's name.
+ * `breeze`, `breeze#high`, `breeze-medium` all resolve to a tier cell; anything else is a plain
+ * model id. The body decides the strength when it carries one, because a real OpenCode client
+ * sends the variant's effort rather than the variant's name.
+ *
+ * Names are matched against the configured ones, so renaming a tier changes what a client asks
+ * for without changing what is stored.
  */
-export function parseTierModel(value: string, body?: unknown): TierRequest | undefined {
+export function parseTierModel(
+  value: string,
+  body?: unknown,
+  names: Record<TierID, string> = DEFAULT_TIER_NAMES,
+): TierRequest | undefined {
   const [head, variant] = value.split("#", 2)
   if (!head) return undefined
   const fromBody = strengthFromEffort(isRecord(body) ? body.reasoning_effort : undefined)
-  const dashed = /^([a-z]+)[-_](low|medium|high)$/.exec(head)
+  // The dashed form keeps the name and the strength in one segment, e.g. `breeze-high`.
+  const dashed = /^(.+?)[-_](low|medium|high)$/.exec(head)
   if (dashed) {
-    const tier = dashed[1]!
+    const tier = tierFromName(dashed[1], names)
     const strength = dashed[2]!
-    return isTierID(tier) && isStrengthID(strength) ? { tier, strength } : undefined
+    return tier && isStrengthID(strength) ? { tier, strength } : undefined
   }
-  if (!isTierID(head)) return undefined
-  if (variant !== undefined) return isStrengthID(variant) ? { tier: head, strength: variant } : undefined
-  return { tier: head, strength: fromBody ?? "medium" }
+  const tier = tierFromName(head, names)
+  if (!tier) return undefined
+  if (variant !== undefined) return isStrengthID(variant) ? { tier, strength: variant } : undefined
+  return { tier, strength: fromBody ?? "medium" }
 }
 
 /**
@@ -87,7 +97,7 @@ export async function routeTier(
       {
         error: {
           type: "UnsupportedModel",
-          message: `${TIER_LABELS[parsed.tier]} tiers are served on the chat endpoints; ${action} is not supported on a tier model`,
+          message: `${tierLabel(parsed.tier, context.deps.config.tierNames)} tiers are served on the chat endpoints; ${action} is not supported on a tier model`,
         },
       },
       400,
@@ -100,7 +110,7 @@ export async function routeTier(
       {
         error: {
           type: "TierUnconfigured",
-          message: `${TIER_LABELS[parsed.tier]} ${STRENGTH_LABELS[parsed.strength]} has no model configured`,
+          message: `${tierLabel(parsed.tier, context.deps.config.tierNames)} ${STRENGTH_LABELS[parsed.strength]} has no model configured`,
         },
       },
       503,
@@ -222,7 +232,7 @@ export async function routeTier(
     {
       error: {
         type: "NoUsableKey",
-        message: `No usable key for ${TIER_LABELS[parsed.tier]} ${STRENGTH_LABELS[parsed.strength]}`,
+        message: `No usable key for ${tierLabel(parsed.tier, context.deps.config.tierNames)} ${STRENGTH_LABELS[parsed.strength]}`,
       },
     },
     503,

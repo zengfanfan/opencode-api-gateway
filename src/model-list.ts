@@ -6,46 +6,63 @@
  * Which tiers appear is decided by `visibility.ts`; this module only renders the answer.
  * An upstream model is reachable by name through `/inference/*`, an internal path.
  */
-import { TIER_LABELS, type TierID } from "./tiers"
+import { DEFAULT_TIER_NAMES, tierLabel, type TierID } from "./tiers"
 
 /** One entry per visible tier, in the shape the OpenAI models endpoint returns. */
-export function openAIModelList(ids: readonly TierID[]): Record<string, unknown> {
+export function openAIModelList(
+  ids: readonly TierID[],
+  names: Record<TierID, string> = DEFAULT_TIER_NAMES,
+): Record<string, unknown> {
   return {
     object: "list",
     data: ids.map((tier) => ({
-      id: tier,
+      // The id is what a client sends back, so it is the configured name, not the internal key.
+      id: names[tier],
       object: "model",
       created: 0,
       owned_by: "opencode-api-gateway",
-      name: TIER_LABELS[tier],
+      name: tierLabel(tier, names),
     })),
   }
 }
 
 /** The same tiers in the Anthropic shape, which nests them under `data` with a `type`. */
-export function anthropicModelList(ids: readonly TierID[]): Record<string, unknown> {
+export function anthropicModelList(
+  ids: readonly TierID[],
+  names: Record<TierID, string> = DEFAULT_TIER_NAMES,
+): Record<string, unknown> {
   return {
     data: ids.map((tier) => ({
-      id: tier,
+      id: names[tier],
       type: "model",
-      display_name: TIER_LABELS[tier],
+      display_name: tierLabel(tier, names),
       created_at: "1970-01-01T00:00:00Z",
     })),
     has_more: false,
-    first_id: ids[0] ?? null,
-    last_id: ids[ids.length - 1] ?? null,
+    first_id: ids[0] ? names[ids[0]] : null,
+    last_id: ids.length ? names[ids[ids.length - 1]!] : null,
   }
 }
 
-/** A single tier, or undefined for anything else so the caller can answer 404 without a lookup. */
-export function openAIModel(id: string, ids: readonly TierID[]): Record<string, unknown> | undefined {
-  if (!(ids as readonly string[]).includes(id)) return undefined
-  return { id, object: "model", created: 0, owned_by: "opencode-api-gateway", name: TIER_LABELS[id as TierID] }
+/** A single tier by its configured name, or undefined when the name is not one of ours. */
+export function openAIModel(
+  name: string,
+  ids: readonly TierID[],
+  names: Record<TierID, string> = DEFAULT_TIER_NAMES,
+): Record<string, unknown> | undefined {
+  const tier = ids.find((candidate) => names[candidate] === name)
+  if (!tier) return undefined
+  return { id: name, object: "model", created: 0, owned_by: "opencode-api-gateway", name: tierLabel(tier, names) }
 }
 
-export function anthropicModel(id: string, ids: readonly TierID[]): Record<string, unknown> | undefined {
-  if (!(ids as readonly string[]).includes(id)) return undefined
-  return { id, type: "model", display_name: TIER_LABELS[id as TierID], created_at: "1970-01-01T00:00:00Z" }
+export function anthropicModel(
+  name: string,
+  ids: readonly TierID[],
+  names: Record<TierID, string> = DEFAULT_TIER_NAMES,
+): Record<string, unknown> | undefined {
+  const tier = ids.find((candidate) => names[candidate] === name)
+  if (!tier) return undefined
+  return { id: name, type: "model", display_name: tierLabel(tier, names), created_at: "1970-01-01T00:00:00Z" }
 }
 
 export type ModelListShape = "openai" | "anthropic"
@@ -58,9 +75,12 @@ export interface ModelListInput {
   ids: readonly TierID[]
 }
 
-export function modelListResponse(input: ModelListInput): Record<string, unknown> | undefined {
+export function modelListResponse(
+  input: ModelListInput,
+  names: Record<TierID, string> = DEFAULT_TIER_NAMES,
+): Record<string, unknown> | undefined {
   if (input.id) {
-    return input.shape === "openai" ? openAIModel(input.id, input.ids) : anthropicModel(input.id, input.ids)
+    return input.shape === "openai" ? openAIModel(input.id, input.ids, names) : anthropicModel(input.id, input.ids, names)
   }
-  return input.shape === "openai" ? openAIModelList(input.ids) : anthropicModelList(input.ids)
+  return input.shape === "openai" ? openAIModelList(input.ids, names) : anthropicModelList(input.ids, names)
 }

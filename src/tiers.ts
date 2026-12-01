@@ -11,16 +11,43 @@ export type TierID = (typeof TIER_IDS)[number]
 export const TIER_DISPLAY = ["breeze", "gale", "storm"] as const satisfies readonly TierID[]
 
 /**
- * Tier names used before the rename. They are vendor product names, and a model told it is called
- * "Haiku" answers as Claude because that word belongs to that family in its training data.
- *
- * Kept only so an existing data file keeps working: `validateTiers` rewrites these keys on read.
- * Nothing else should reference them.
+ * What a tier is called unless the user renames it. These names are also the model ids a client
+ * asks for, so they are the one thing a user must be able to change: a vendor product name makes a
+ * model answer as that vendor (OpenCode writes the name into the system prompt).
+ */
+export const DEFAULT_TIER_NAMES: Record<TierID, string> = {
+  breeze: "breeze",
+  gale: "gale",
+  storm: "storm",
+}
+
+/**
+ * Renaming a tier must not move its configuration, so the stored keys stay the internal ids above
+ * and only the name changes. These are the names earlier versions used, so an old data file and an
+ * old client request keep resolving.
  */
 export const LEGACY_TIER_IDS: Record<string, TierID> = {
   haiku: "breeze",
   sonnet: "gale",
   opus: "storm",
+}
+
+/** The names a client may currently ask for: the configured one, plus any historical alias. */
+export function tierNames(names: Record<TierID, string> = DEFAULT_TIER_NAMES): Record<string, TierID> {
+  const table: Record<string, TierID> = { ...LEGACY_TIER_IDS }
+  for (const tier of TIER_IDS) {
+    // The internal key always works: a tier that has been renamed must not become unreachable by
+    // the name its own storage and the model id started from.
+    table[tier] = tier
+    table[names[tier]] = tier
+  }
+  return table
+}
+
+/** The display label for a tier: its configured name, capitalized for the page. */
+export function tierLabel(tier: TierID, names: Record<TierID, string> = DEFAULT_TIER_NAMES): string {
+  const name = names[tier] ?? DEFAULT_TIER_NAMES[tier]
+  return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
 export const STRENGTH_IDS = ["low", "medium", "high"] as const
@@ -39,12 +66,6 @@ export function compareEffort(left: string, right: string): number {
     return index === -1 ? EFFORT_ORDER.length : index
   }
   return rank(left) - rank(right) || left.localeCompare(right)
-}
-
-export const TIER_LABELS: Record<TierID, string> = {
-  breeze: "Breeze",
-  gale: "Gale",
-  storm: "Storm",
 }
 
 export const STRENGTH_LABELS: Record<StrengthID, string> = {
@@ -110,6 +131,12 @@ export function defaultTiers(): TierTable {
 
 export function isTierID(value: unknown): value is TierID {
   return typeof value === "string" && (TIER_IDS as readonly string[]).includes(value)
+}
+
+/** Resolves a client-supplied tier name (configured name, internal id, or an old one) to a tier. */
+export function tierFromName(value: unknown, names: Record<TierID, string> = DEFAULT_TIER_NAMES): TierID | undefined {
+  if (typeof value !== "string") return undefined
+  return tierNames(names)[value]
 }
 
 export function isStrengthID(value: unknown): value is StrengthID {

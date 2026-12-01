@@ -14,6 +14,7 @@ import { CcCatalog, emptyCatalogView } from "./catalog"
 import { GoCatalog } from "./go-catalog"
 import type { AdminContext } from "./admin"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
+import { DEFAULT_TIER_NAMES, type TierID } from "./tiers"
 import type { TimerHandle } from "./clock"
 import { UPSTREAM_IDS, type UpstreamID } from "./upstream-id"
 import { addressInUse, isAddressInUse, portHasListener, probeGateway } from "./probe"
@@ -396,6 +397,16 @@ async function ensureRegistrations(ctx: Context): Promise<void> {
   return run
 }
 
+/**
+ * The tier names the provider registers under. The active server's own config is the source, so a
+ * rename is visible to the model selector without restarting the catalog machinery.
+ */
+function providerTierNames(): Record<TierID, string> {
+  const state = getState()
+  const active = state.activePort === undefined ? undefined : state.servers.get(state.activePort)
+  return active?.config.tierNames ?? DEFAULT_TIER_NAMES
+}
+
 async function ensureRegistrationsNow(ctx: Context): Promise<void> {
   const state = getState()
   const key = contextKey(ctx)
@@ -418,6 +429,7 @@ async function ensureRegistrationsNow(ctx: Context): Promise<void> {
     setStatus: (port, status) => getState().providerStatuses.set(port ?? -1, status),
     catalog: () => getState().catalog?.current() ?? [],
     goCatalog: () => getState().goCatalog?.current() ?? [],
+    tierNames: () => providerTierNames(),
     catalogStatus: () => getState().catalog?.status() ?? emptyCatalogView(),
   })
   const hook = createClientKeyHook({
