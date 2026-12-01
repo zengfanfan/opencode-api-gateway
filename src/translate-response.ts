@@ -11,7 +11,7 @@
  * by the real client unless a `thinking` block was opened first. `StreamTranslator` tracks that, so the
  * translated stream is well formed no matter how the upstream groups its deltas.
  */
-import { isRecord } from "./protocols"
+import { isRecord, postCommitError, type Protocol } from "./protocols"
 import type { ChatProtocol } from "./translate-chat"
 import {
   finishFrom,
@@ -340,13 +340,12 @@ export class StreamTranslator {
     // would ask the client to run a tool whose arguments may be cut off mid-stream.
     this.tools.clear()
     const output = this.closeBlock()
-    if (this.shape.client === "anthropic") {
-      return output + named("error", { type: "error", error: { type: "api_error", message } })
-    }
-    if (this.shape.client === "openai") {
-      return output + sse({ error: { message, type: "api_error" } }) + "data: [DONE]\n\n"
-    }
-    return output + sse({ candidates: [{ content: { role: "model", parts: [] }, finishReason: "OTHER", index: 0 }], error: { message, code: 500 } })
+    // Delegated rather than written out again: the non-translated path already knew the right
+    // shape per client, and two copies of it drifted (this one said `api_error` where the client
+    // expects `invalid_request_error`, which the client reported as an internal error).
+    const responses = this.shape.client === "responses"
+    const protocol = responses ? "openai" : (this.shape.client as Protocol)
+    return output + postCommitError(protocol, message, responses)
   }
 
   private write(piece: StreamPiece): string {

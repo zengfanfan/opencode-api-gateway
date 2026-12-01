@@ -146,18 +146,27 @@ export async function routeTier(
     } else {
       const entry = context.deps.goCatalog?.().find((model) => model.id === upstreamModel)
       if (!entry) {
-        // No Go catalog means no declaration, and guessing one would be capability probing.
-        lastUnsupported = `${upstreamModel} has no API declaration`
-        declaredOut++
-        continue
+        // The declaration is the only source for the endpoint, but a catalog that has not
+        // fetched yet or failed to fetch is not a reason to stop serving Go. Falling back to the
+        // caller's shape is what this gateway did before declarations existed, and it keeps a
+        // transient catalog failure from taking the whole upstream out. This is NOT capability
+        // probing: once the catalog is there, the declaration decides.
+        const catalogReady = (context.deps.goCatalog?.().length ?? 0) > 0
+        if (catalogReady) {
+          lastUnsupported = `${upstreamModel} has no API declaration`
+          declaredOut++
+          continue
+        }
+        upstreamProtocol = clientProtocol
+      } else {
+        const required = goProtocolFor(entry.apis)
+        if (!required) {
+          lastUnsupported = `${upstreamModel} declares no usable API`
+          declaredOut++
+          continue
+        }
+        upstreamProtocol = required
       }
-      const required = goProtocolFor(entry.apis)
-      if (!required) {
-        lastUnsupported = `${upstreamModel} declares no usable API`
-        declaredOut++
-        continue
-      }
-      upstreamProtocol = required
     }
     // The mapped model's own shape decides the upstream endpoint; the client's URL only decides
     // the shape it speaks back. A cell therefore behaves the same on /v1, /anthropic/v1 and
