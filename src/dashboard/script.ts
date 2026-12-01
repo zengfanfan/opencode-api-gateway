@@ -366,7 +366,13 @@ export const scriptJs = `(() => {
     remove.className = "secondary danger";
     remove.textContent = "Delete";
     remove.onclick = () => removeKey(item.id);
-    actions.append(up, down, remove);
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "secondary";
+    edit.textContent = "Edit";
+    edit.setAttribute("aria-label", "Edit " + item.label);
+    edit.onclick = () => startKeyEdit(item, row);
+    actions.append(up, down, edit, remove);
 
     row.append(handle, order, main, endpoint, status, actions);
     row.addEventListener("dragstart", (event) => startDrag(event, item));
@@ -374,6 +380,76 @@ export const scriptJs = `(() => {
     row.addEventListener("dragend", endDrag);
     row.addEventListener("drop", (event) => dropDrag(event, item));
     return row;
+  }
+
+  /**
+   * Turns one row into an editor.
+   *
+   * The secret field starts blank rather than showing the stored key: the page never receives it,
+   * so an empty field must mean "keep it" and only typing replaces it.
+   */
+  function startKeyEdit(item, row) {
+    if (row.classList.contains("editing")) return;
+    row.classList.add("editing");
+    row.draggable = false;
+    const main = row.querySelector(".keyrow-main");
+    main.textContent = "";
+
+    const label = document.createElement("input");
+    label.value = item.label;
+    label.required = true;
+    label.maxLength = 80;
+    label.className = "keyedit-label";
+    label.setAttribute("aria-label", "Label");
+    const secret = document.createElement("input");
+    secret.type = "password";
+    secret.autocomplete = "off";
+    secret.placeholder = "New API key (leave blank to keep)";
+    secret.maxLength = 512;
+    secret.className = "keyedit-key";
+    secret.setAttribute("aria-label", "New API key");
+    main.append(label, secret);
+    if (item.upstream === "go") {
+      const workspace = document.createElement("input");
+      workspace.value = item.workspaceID || "";
+      workspace.placeholder = "Workspace ID (optional)";
+      workspace.maxLength = 128;
+      workspace.className = "keyedit-workspace";
+      workspace.setAttribute("aria-label", "Workspace ID");
+      main.append(workspace);
+    }
+
+    const actions = row.querySelector(".keyrow-actions");
+    actions.textContent = "";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Save";
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "secondary";
+    cancel.textContent = "Cancel";
+    actions.append(save, cancel);
+
+    cancel.onclick = () => refresh();
+    save.onclick = async () => {
+      save.disabled = true;
+      try {
+        const body = { label: label.value.trim() };
+        if (secret.value.trim()) body.key = secret.value.trim();
+        const workspace = main.querySelector(".keyedit-workspace");
+        if (workspace) body.workspaceID = workspace.value.trim() || null;
+        await json("/admin/keys/" + encodeURIComponent(item.id), {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        message("Key saved.", "ok");
+        await refresh();
+      } catch (error) {
+        message(error.message, "bad");
+        save.disabled = false;
+      }
+    };
   }
 
   function renderUsage(value) {

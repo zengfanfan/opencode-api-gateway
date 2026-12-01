@@ -229,8 +229,8 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
       await Bun.sleep(120)
       // Home shows each key with its quota but no Up/Down/Delete.
       expect(page.keysViewActions).toEqual([])
-      // Config can reorder and delete; the list uses icon arrows rather than words.
-      expect(page.keysEditActions).toEqual(["↑", "↓", "Delete"])
+      // Config can reorder, edit, and delete; the list uses icon arrows rather than words.
+      expect(page.keysEditActions).toEqual(["↑", "↓", "Edit", "Delete"])
       // Home renders quota bars; the Config list is plain rows with none.
       expect(page.barCount("keysView")).toBeGreaterThan(0)
       expect(page.barCount("keyList")).toBe(0)

@@ -138,6 +138,9 @@ export async function handleAdmin(
     if (keyPath && request.method === "DELETE") {
       return await removeKey(request, decodeURIComponent(keyPath[1]!), context)
     }
+    if (keyPath && request.method === "PATCH") {
+      return await updateKey(request, decodeURIComponent(keyPath[1]!), context)
+    }
     if (url.pathname === "/admin/keys/order" && request.method === "POST") {
       return await reorder(request, context)
     }
@@ -388,6 +391,55 @@ async function removeKey(request: Request, id: string, context: AdminContext): P
   if (upstream) context.pools[upstream].sync(context.store.keysFor(upstream))
   context.onKeysChanged()
   return jsonResponse({ ok: true })
+}
+
+/**
+ * Edits one key's label, secret, or workspace.
+ *
+ * `upstream` is rejected rather than ignored: a caller that tries to move a key must learn that a
+ * key belongs to the account that issued it, so moving one is add-and-delete.
+ */
+async function updateKey(request: Request, id: string, context: AdminContext): Promise<Response> {
+  const body = await requireJson(request)
+  if (typeof body !== "object" || body === null) throw new HttpError(400, "InvalidRequest", "Body must be an object")
+  const input = body as Record<string, unknown>
+  if (input.upstream !== undefined) {
+    throw new HttpError(400, "InvalidRequest", "upstream cannot be changed; add a new key and delete this one")
+  }
+  if (input.label !== undefined && typeof input.label !== "string") {
+    throw new HttpError(400, "InvalidRequest", "label must be a string")
+  }
+  if (input.key !== undefined && typeof input.key !== "string") {
+    throw new HttpError(400, "InvalidRequest", "key must be a string")
+  }
+  if (input.workspaceID !== undefined && input.workspaceID !== null && typeof input.workspaceID !== "string") {
+    throw new HttpError(400, "InvalidRequest", "workspaceID must be a string or null")
+  }
+  const upstream = context.store.keys.find((item) => item.id === id)?.upstream
+  const record = context.store.updateKey(id, {
+    ...(typeof input.label === "string" ? { label: input.label } : {}),
+    ...(typeof input.key === "string" ? { key: input.key } : {}),
+    ...(input.workspaceID !== undefined ? { workspaceID: input.workspaceID as string | null } : {}),
+  })
+  const rotated = typeof input.key === "string" && input.key.trim().length > 0
+  if (upstream) {
+    context.pools[upstream].sync(context.store.keysFor(upstream))
+    // A new secret needs new quota data, and on Command Code a new model catalog.
+    if (rotated) {
+      context.pollers[upstream].scheduleRefresh(record.id)
+      if (upstream === "cc") void context.catalog.refresh().catch(() => undefined)
+    }
+  }
+  context.onKeysChanged()
+  return jsonResponse({
+    key: {
+      id: record.id,
+      label: record.label,
+      masked: maskKey(record.key),
+      upstream: record.upstream,
+      workspaceID: record.workspaceID ?? null,
+    },
+  })
 }
 
 async function reorder(request: Request, context: AdminContext): Promise<Response> {

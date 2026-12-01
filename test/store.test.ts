@@ -237,6 +237,49 @@ describe("store keys", () => {
     expect(() => store.removeKey(first.id)).toThrow(KeyError)
   })
 
+  test("edits a key's label and secret without moving the others", () => {
+    const { store } = newStore()
+    expect(store.open()).toBe(true)
+    const first = store.addKey({ label: "Go #1", key: "oc_sk_one" })
+    const second = store.addKey({ label: "Go #2", key: "oc_sk_two" })
+
+    store.updateKey(first.id, { label: "renamed" })
+    expect(store.keys[0]!.label).toBe("renamed")
+    expect(store.keys[0]!.key).toBe("oc_sk_one")
+
+    // A new secret replaces the old one; the other key is untouched.
+    store.updateKey(first.id, { key: "oc_sk_three" })
+    expect(store.keys[0]!.key).toBe("oc_sk_three")
+    expect(store.keys[1]!.key).toBe("oc_sk_two")
+
+    // An empty secret means "keep it": the page never shows the stored value.
+    store.updateKey(first.id, { key: "   " })
+    expect(store.keys[0]!.key).toBe("oc_sk_three")
+
+    // A secret another key already has is a conflict, not a silent duplicate.
+    expect(() => store.updateKey(first.id, { key: "oc_sk_two" })).toThrow(KeyError)
+    expect(store.keys[0]!.key).toBe("oc_sk_three")
+    expect(store.keys[1]!.id).toBe(second.id)
+
+    expect(() => store.updateKey("key_missing", { label: "x" })).toThrow(KeyError)
+  })
+
+  test("edits a workspace, but only on the pool that has one", () => {
+    const { store } = newStore()
+    expect(store.open()).toBe(true)
+    const go = store.addKey({ label: "Go #1", key: "oc_sk_one" })
+    const cc = store.addKey({ upstream: "cc", label: "CC #1", key: "cmd_sk_one" })
+
+    store.updateKey(go.id, { workspaceID: "ws_123" })
+    expect(store.keys.find((item) => item.id === go.id)?.workspaceID).toBe("ws_123")
+    store.updateKey(go.id, { workspaceID: null })
+    expect(store.keys.find((item) => item.id === go.id)?.workspaceID).toBeUndefined()
+
+    // The Command Code pool has no workspace, so a value for it is ignored rather than stored.
+    store.updateKey(cc.id, { workspaceID: "ws_456" })
+    expect(store.keys.find((item) => item.id === cc.id)?.workspaceID).toBeUndefined()
+  })
+
   test("reorders across upstreams, because the page shows one list", () => {
     // The Config list shows both pools together, so moving a key past one from the other pool has
     // to be expressible. Without this the arrows did nothing whenever each pool held one key.

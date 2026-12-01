@@ -77,6 +77,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .keyrow-actions { display: flex; gap: 4px; }
 .keyrow-actions button { padding: 3px 8px; font-size: 12px; }
 .keyrow-actions button.danger { color: var(--bad); border-color: var(--bad); }
+.keyrow.editing { grid-template-columns: auto auto 1fr auto; }
+.keyrow.editing .keyrow-main { grid-template-columns: 2fr 2fr; gap: 6px; }
+.keyrow.editing .keyedit-workspace { grid-column: 1 / -1; }
+.keyrow.editing input { padding: 5px 8px; font-size: 12px; }
 .keylist:empty::after { content: "No keys yet."; display: block; padding: 14px; color: var(--muted); text-align: center; }
 .path { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; margin: 0; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }

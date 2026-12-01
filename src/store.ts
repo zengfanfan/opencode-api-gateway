@@ -49,6 +49,15 @@ export interface KeyInput {
   workspaceID?: string
 }
 
+/** The fields a user may change after a key exists. The platform is not one of them. */
+export interface KeyPatch {
+  label?: string
+  /** A new secret. Empty or absent keeps the current one, because the page never shows it. */
+  key?: string
+  /** Null clears it. Only the opencode pool has one; the other silently ignores it. */
+  workspaceID?: string | null
+}
+
 export interface KeyView {
   id: string
   label: string
@@ -257,6 +266,38 @@ export class Store {
       const index = data.keys.findIndex((item) => item.id === id)
       if (index < 0) throw new KeyError("not-found", "key not found")
       data.keys.splice(index, 1)
+    })
+  }
+
+  /**
+   * Changes the fields a user may edit. The platform is not one of them: a key is issued by one
+   * account, so moving it is add-and-delete. An empty secret keeps the current one, because the
+   * page never shows it and the field starts blank.
+   */
+  updateKey(id: string, patch: KeyPatch): StoredKey {
+    return this.mutate((data) => {
+      const record = data.keys.find((item) => item.id === id)
+      if (!record) throw new KeyError("not-found", "key not found")
+      if (patch.label !== undefined) {
+        const label = patch.label.trim()
+        if (!label) throw new KeyError("invalid", "label is required")
+        if (label.length > MAX_LABEL_LENGTH) throw new KeyError("invalid", `label must be at most ${MAX_LABEL_LENGTH} characters`)
+        record.label = label
+      }
+      // Empty means keep: the page never shows the stored secret.
+      const secret = patch.key?.trim()
+      if (secret) {
+        if (secret.length > MAX_KEY_LENGTH) throw new KeyError("invalid", `key must be at most ${MAX_KEY_LENGTH} characters`)
+        if (data.keys.some((item) => item.id !== id && item.key === secret)) throw new KeyError("duplicate", "key already exists")
+        record.key = secret
+      }
+      if (patch.workspaceID !== undefined && record.upstream === "go") {
+        const workspace = patch.workspaceID?.trim() || undefined
+        if (workspace && workspace.length > MAX_WORKSPACE_LENGTH) throw new KeyError("invalid", `workspaceID must be at most ${MAX_WORKSPACE_LENGTH} characters`)
+        if (workspace) record.workspaceID = workspace
+        else delete record.workspaceID
+      }
+      return { ...record }
     })
   }
 

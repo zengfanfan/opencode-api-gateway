@@ -202,6 +202,53 @@ describe("gateway routes", () => {
     expect(store.keys.map((item) => item.label)).toEqual(["two"])
   })
 
+  test("edits a key in place, and refuses to move it to the other platform", async () => {
+    const { store } = tempStore()
+    const { gateway } = await start(store)
+    const added = (await (
+      await fetch(`${base(gateway)}/admin/keys`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ label: "one", key: "oc_sk_one" }),
+      })
+    ).json()) as any
+    const id = added.key.id
+    const patch = (body: unknown) =>
+      fetch(`${base(gateway)}/admin/keys/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+
+    const renamed = await patch({ label: "renamed" })
+    expect(renamed.status).toBe(200)
+    expect(((await renamed.json()) as any).key.label).toBe("renamed")
+    expect(store.keys[0]!.label).toBe("renamed")
+
+    // An empty secret keeps the current one; the page never shows it.
+    expect((await patch({ label: "renamed", key: "" })).status).toBe(200)
+    expect(store.keys[0]!.key).toBe("oc_sk_one")
+
+    const rotated = await patch({ key: "oc_sk_two" })
+    expect(rotated.status).toBe(200)
+    expect(store.keys[0]!.key).toBe("oc_sk_two")
+
+    // A secret another key already has is a conflict, not a silent duplicate.
+    store.addKey({ label: "other", key: "oc_sk_three" })
+    expect((await patch({ key: "oc_sk_three" })).status).toBe(409)
+
+    // Moving a key between platforms is add-and-delete, so it is rejected rather than ignored.
+    expect((await patch({ upstream: "cc" })).status).toBe(400)
+    expect(store.keys[0]!.upstream).toBe("go")
+
+    expect((await patch({ label: "  " })).status).toBe(400)
+    expect((await fetch(`${base(gateway)}/admin/keys/key_missing`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ label: "x" }),
+    })).status).toBe(404)
+  })
+
   test("keeps Go and Command Code keys in separate pools", async () => {
     const { store } = tempStore()
     const { gateway, context } = await start(store)

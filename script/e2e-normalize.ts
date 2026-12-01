@@ -326,6 +326,46 @@ async function main() {
       )
     }
 
+    console.log("\nediting a key")
+    {
+      const view = (await (await fetch(`${base}/usage`, { headers: auth })).json()) as any
+      const target = view.keys.find((key: any) => key.upstream === "go")
+      const patch = (body: unknown) =>
+        fetch(`${base}/admin/keys/${encodeURIComponent(target.id)}`, {
+          method: "PATCH",
+          headers: auth,
+          body: JSON.stringify(body),
+        })
+
+      const renamed = await patch({ label: "OpenCode main" })
+      check("a label edit is accepted", renamed.status === 200, String(renamed.status))
+      const afterLabel = (await (await fetch(`${base}/usage`, { headers: auth })).json()) as any
+      check(
+        "the new label is stored",
+        afterLabel.keys.find((key: any) => key.id === target.id).label === "OpenCode main",
+      )
+
+      // An empty secret keeps the stored one: the page never shows it.
+      const kept = await patch({ label: "OpenCode main", key: "" })
+      check("an empty key keeps the stored secret", kept.status === 200, String(kept.status))
+
+      const rotated = await patch({ key: "oc_sk_rotated_value" })
+      check("a new secret is accepted", rotated.status === 200, String(rotated.status))
+      const afterRotate = (await (await fetch(`${base}/usage`, { headers: auth })).json()) as any
+      check(
+        "the stored secret changed and is still masked",
+        afterRotate.keys.find((key: any) => key.id === target.id).masked !== target.masked,
+      )
+
+      const duplicate = await patch({ key: "cmd_sk_test_a" })
+      check("a secret another key owns is rejected", duplicate.status === 409, String(duplicate.status))
+
+      const moved = await patch({ upstream: "cc" })
+      check("a key cannot be moved between platforms", moved.status === 400, String(moved.status))
+      const blank = await patch({ label: "  " })
+      check("a blank label is rejected", blank.status === 400, String(blank.status))
+    }
+
     console.log("\nno passthrough")
     {
       const before = fake.received.length
