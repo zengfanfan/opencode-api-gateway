@@ -4,7 +4,7 @@ export const scriptJs = `(() => {
   let config = null;
   let usage = null;
   let timer = null;
-  let catalog = { go: [], cc: [] };
+  let catalog = { opencode: [], commandcode: [] };
 
 
   function message(text, kind) {
@@ -53,7 +53,7 @@ export const scriptJs = `(() => {
 
   function renderConfig(value) {
     config = value;
-    catalog = value.catalog || { go: [], cc: [] };
+    catalog = value.catalog || { opencode: [], commandcode: [] };
     $("version").textContent = "v" + value.version;
     $("baseURL").value = value.baseURLs.openai;
     $("anthropicURL").textContent = value.baseURLs.anthropic;
@@ -150,9 +150,9 @@ export const scriptJs = `(() => {
     for (const tier of value.tierMeta.tiers) {
       let first = true;
       for (const strength of value.tierMeta.strengths) {
-        const slot = (value.tiers[tier.id] || {})[strength.id] || { go: null, cc: null };
-        const goSlot = slot.go || { id: null, effort: null };
-        const ccSlot = slot.cc || { id: null, effort: null };
+        const slot = (value.tiers[tier.id] || {})[strength.id] || { opencode: null, commandcode: null };
+        const opencodeSlot = slot.opencode || { id: null, effort: null };
+        const commandcodeSlot = slot.commandcode || { id: null, effort: null };
         const row = document.createElement("tr");
         const tierCell = document.createElement("td");
         if (first) {
@@ -192,19 +192,19 @@ export const scriptJs = `(() => {
         }
         const strengthCell = document.createElement("td");
         strengthCell.textContent = strength.label;
-        const goCell = document.createElement("td");
-        const goEffortCell = document.createElement("td");
-        const ccCell = document.createElement("td");
-        const ccEffortCell = document.createElement("td");
+        const opencodeCell = document.createElement("td");
+        const opencodeEffortCell = document.createElement("td");
+        const commandcodeCell = document.createElement("td");
+        const commandcodeEffortCell = document.createElement("td");
 
-        const goSelect = modelOptions("go", goSlot.id);
-        const goEfforts = effortSelect(modelOf("go", goSlot.id)?.efforts, goSlot.effort);
-        const ccSelect = modelOptions("cc", ccSlot.id);
-        const ccEfforts = effortSelect(modelOf("cc", ccSlot.id)?.efforts, ccSlot.effort);
-        goCell.append(goSelect);
-        goEffortCell.append(goEfforts);
-        ccCell.append(ccSelect);
-        ccEffortCell.append(ccEfforts);
+        const opencodeSelect = modelOptions("opencode", opencodeSlot.id);
+        const opencodeEfforts = effortSelect(modelOf("opencode", opencodeSlot.id)?.efforts, opencodeSlot.effort);
+        const commandcodeSelect = modelOptions("commandcode", commandcodeSlot.id);
+        const commandcodeEfforts = effortSelect(modelOf("commandcode", commandcodeSlot.id)?.efforts, commandcodeSlot.effort);
+        opencodeCell.append(opencodeSelect);
+        opencodeEffortCell.append(opencodeEfforts);
+        commandcodeCell.append(commandcodeSelect);
+        commandcodeEffortCell.append(commandcodeEfforts);
 
         const save = async () => {
           try {
@@ -214,8 +214,8 @@ export const scriptJs = `(() => {
               body: JSON.stringify({
                 tier: tier.id,
                 strength: strength.id,
-                go: goSelect.value ? { id: goSelect.value, effort: goEfforts.value || null } : null,
-                cc: ccSelect.value ? { id: ccSelect.value, effort: ccEfforts.value || null } : null,
+                opencode: opencodeSelect.value ? { id: opencodeSelect.value, effort: opencodeEfforts.value || null } : null,
+                commandcode: commandcodeSelect.value ? { id: commandcodeSelect.value, effort: commandcodeEfforts.value || null } : null,
               }),
             });
             message(tier.label + " " + strength.label + " saved.", "ok");
@@ -226,18 +226,18 @@ export const scriptJs = `(() => {
         };
 
         // Changing a model replaces its effort choices with that model's own; no manual refresh.
-        goSelect.addEventListener("change", () => {
-          fillEfforts(goEfforts, modelOf("go", goSelect.value)?.efforts, null);
+        opencodeSelect.addEventListener("change", () => {
+          fillEfforts(opencodeEfforts, modelOf("opencode", opencodeSelect.value)?.efforts, null);
           save();
         });
-        ccSelect.addEventListener("change", () => {
-          fillEfforts(ccEfforts, modelOf("cc", ccSelect.value)?.efforts, null);
+        commandcodeSelect.addEventListener("change", () => {
+          fillEfforts(commandcodeEfforts, modelOf("commandcode", commandcodeSelect.value)?.efforts, null);
           save();
         });
-        goEfforts.addEventListener("change", save);
-        ccEfforts.addEventListener("change", save);
+        opencodeEfforts.addEventListener("change", save);
+        commandcodeEfforts.addEventListener("change", save);
 
-        row.append(tierCell, strengthCell, goCell, goEffortCell, ccCell, ccEffortCell);
+        row.append(tierCell, strengthCell, opencodeCell, opencodeEffortCell, commandcodeCell, commandcodeEffortCell);
         body.append(row);
         first = false;
       }
@@ -251,7 +251,7 @@ export const scriptJs = `(() => {
   /** The status pill colour for one key, shared by both views. */
   function statusClass(status) {
     if (status === "ok") return "ok";
-    if (status === "limited" || status === "invalid" || status === "no-go") return "bad";
+    if (status === "limited" || status === "invalid" || status === "unavailable") return "bad";
     return "warn";
   }
 
@@ -339,7 +339,7 @@ export const scriptJs = `(() => {
 
     const endpoint = document.createElement("span");
     endpoint.className = "pill";
-    endpoint.textContent = item.upstream === "cc" ? "commandcode.ai" : "opencode.ai";
+    endpoint.textContent = item.upstream === "commandcode" ? "commandcode.ai" : "opencode.ai";
 
     const status = document.createElement("span");
     status.className = "pill " + statusClass(item.status);
@@ -409,7 +409,7 @@ export const scriptJs = `(() => {
     secret.className = "keyedit-key";
     secret.setAttribute("aria-label", "New API key");
     main.append(label, secret);
-    if (item.upstream === "go") {
+    if (item.upstream === "opencode") {
       const workspace = document.createElement("input");
       workspace.value = item.workspaceID || "";
       workspace.placeholder = "Workspace ID (optional)";
@@ -459,7 +459,7 @@ export const scriptJs = `(() => {
     setBar("weekly", value.combined.weekly);
     setBar("monthly", value.combined.monthly);
     const total = value.keys.length;
-    const available = value.keys.filter((k) => k.status !== "limited" && k.status !== "invalid" && k.status !== "no-go").length;
+    const available = value.keys.filter((k) => k.status !== "limited" && k.status !== "invalid" && k.status !== "unavailable").length;
     $("quotaMeta").textContent =
       available + " of " + total + " key(s) usable. Each bar is the average of every key's own window, so keys sharing one account add no quota.";
     const view = $("keysView");
@@ -495,7 +495,7 @@ export const scriptJs = `(() => {
 
   function syncPlatform() {
     // Workspace only applies to opencode.ai keys; hide it elsewhere instead of leaving a dead field.
-    $("workspace").classList.toggle("hidden", $("platform").value !== "go");
+    $("workspace").classList.toggle("hidden", $("platform").value !== "opencode");
   }
 
   async function addKey(event) {
@@ -503,13 +503,13 @@ export const scriptJs = `(() => {
     const upstream = $("platform").value;
     const label = $("label").value;
     const key = $("key").value;
-    const workspaceID = upstream === "go" ? $("workspace").value : "";
+    const workspaceID = upstream === "opencode" ? $("workspace").value : "";
     if (!key.trim()) { message("Key is required.", "bad"); return; }
     const button = event.submitter;
     if (button) button.disabled = true;
     try {
       const body = { upstream, label, key };
-      if (upstream === "go" && workspaceID.trim()) body.workspaceID = workspaceID.trim();
+      if (upstream === "opencode" && workspaceID.trim()) body.workspaceID = workspaceID.trim();
       await json("/admin/keys", {
         method: "POST",
         headers: { "content-type": "application/json" },

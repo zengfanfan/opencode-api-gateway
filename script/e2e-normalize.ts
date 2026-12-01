@@ -39,7 +39,7 @@ function fakeUpstream() {
       const url = new URL(request.url)
       const body = await request.text()
       if (url.pathname.endsWith("/usage")) return Response.json({})
-      // The Go catalog is not part of what these checks exercise, and an empty list keeps the
+      // The OpenCode catalog is not part of what these checks exercise, and an empty list keeps the
       // gateway on its cold-catalog path, which must still serve.
       if (url.pathname.endsWith("/models")) return Response.json({ object: "list", data: [] })
       received.push({ path: url.pathname, body })
@@ -77,7 +77,7 @@ async function prepare(upstreamPort: number) {
   assert.equal(store.open(), true)
   store.addKey({ label: "OpenCode #1", key: "oc_sk_test_a" })
   // One key per pool, which is the case where reordering only makes sense across pools.
-  store.addKey({ upstream: "cc", label: "CommandCode #1", key: "cmd_sk_test_a" })
+  store.addKey({ upstream: "commandcode", label: "CommandCode #1", key: "cmd_sk_test_a" })
   await store.dispose()
   const gatewayPort = freePort()
   writeFileSync(
@@ -87,7 +87,7 @@ async function prepare(upstreamPort: number) {
         $schema: "https://opencode.ai/config.json",
         plugins: [{ package: PACKAGE, options: { port: gatewayPort, dataFile } }],
         provider: {
-          "opencode-go": {
+          "opencode-opencode": {
             name: "Test OpenCode",
             package: "@opencode/ai/providers/openai-compatible",
             settings: { apiKey: "source", baseURL: "https://opencode.ai/inference/go/openai/v1" },
@@ -221,7 +221,7 @@ async function main() {
         ids.every((id: string) => ["haiku", "sonnet", "opus"].includes(id)),
         JSON.stringify(ids),
       )
-      check("no upstream model id or cc- prefix leaks", !/deepseek|cc-/.test(JSON.stringify(openai)))
+      check("no upstream model id or commandcode- prefix leaks", !/deepseek|commandcode-/.test(JSON.stringify(openai)))
 
       const anthropic = (await (await fetch(`${base}/anthropic/v1/models`, { headers: auth })).json()) as any
       const anthropicIds = (anthropic.data ?? []).map((item: any) => item.id)
@@ -329,7 +329,7 @@ async function main() {
     console.log("\nediting a key")
     {
       const view = (await (await fetch(`${base}/usage`, { headers: auth })).json()) as any
-      const target = view.keys.find((key: any) => key.upstream === "go")
+      const target = view.keys.find((key: any) => key.upstream === "opencode")
       const patch = (body: unknown) =>
         fetch(`${base}/admin/keys/${encodeURIComponent(target.id)}`, {
           method: "PATCH",
@@ -360,7 +360,7 @@ async function main() {
       const duplicate = await patch({ key: "cmd_sk_test_a" })
       check("a secret another key owns is rejected", duplicate.status === 409, String(duplicate.status))
 
-      const moved = await patch({ upstream: "cc" })
+      const moved = await patch({ upstream: "commandcode" })
       check("a key cannot be moved between platforms", moved.status === 400, String(moved.status))
       const blank = await patch({ label: "  " })
       check("a blank label is rejected", blank.status === 400, String(blank.status))

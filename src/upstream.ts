@@ -38,17 +38,17 @@ export function buildUpstreamRequest(input: BuildRequestInput): Request {
     const lower = name.toLowerCase()
     if (SKIP_HEADERS.has(lower)) continue
     if (AUTH_HEADERS.includes(lower)) continue
-    // These carry OpenCode's own routing identity. They belong to the Go upstream only; a
+    // These carry OpenCode's own routing identity. They belong to the OpenCode upstream only; a
     // third-party upstream must never learn a local session id.
-    if (input.route.upstream !== "go" && lower.startsWith("x-opencode-")) continue
+    if (input.route.upstream !== "opencode" && lower.startsWith("x-opencode-")) continue
     if (lower.startsWith("sec-fetch-") || lower.startsWith("sec-ch-")) continue
     headers.set(name, value)
   }
   for (const [name, value] of Object.entries(authHeaders(input.route.upstream, input.route.protocol, input.key))) {
     headers.set(name, value)
   }
-  // These headers carry OpenCode Go routing identity. Command Code must never receive them.
-  if (input.route.upstream === "go") {
+  // These headers carry OpenCode routing identity. CommandCode must never receive them.
+  if (input.route.upstream === "opencode") {
     if (input.orgHeader && input.workspaceID) headers.set("x-opencode-org-id", input.workspaceID)
     const session =
       headers.get("x-opencode-session") || headers.get("x-opencode-session-id") || headers.get("x-session-id")

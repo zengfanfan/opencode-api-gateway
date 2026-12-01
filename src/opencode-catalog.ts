@@ -1,10 +1,10 @@
 /**
- * The Go model catalog: which models exist and, the part that matters, which API each one
- * declares. A tier cell must send its request to the endpoint the model declares, and for Go
+ * The OpenCode model catalog: which models exist and, the part that matters, which API each one
+ * declares. A tier cell must send its request to the endpoint the model declares, and for OpenCode
  * there is no other source for that than the models endpoint itself (`api`).
  *
- * Kept separate from `CcCatalog` because it needs a key: Command Code publishes its list
- * anonymously, Go does not.
+ * Kept separate from `CommandcodeCatalog` because it needs a key: CommandCode publishes its list
+ * anonymously, OpenCode does not.
  */
 import type { Clock, TimerHandle } from "./clock"
 import { systemClock } from "./clock"
@@ -12,29 +12,29 @@ import { readLimited } from "./upstream"
 import { isRecord } from "./protocols"
 import { upstreamOrigin } from "./test-upstream"
 
-/** The API names an Go model may declare. Anything else is treated as "not callable". */
-export const GO_APIS = ["chat-completions", "messages", "generate-content", "interactions"] as const
+/** The API names an OpenCode model may declare. Anything else is treated as "not callable". */
+export const OPENCODE_APIS = ["chat-completions", "messages", "generate-content", "interactions"] as const
 
-export type GoAPI = (typeof GO_APIS)[number]
+export type OpencodeAPI = (typeof OPENCODE_APIS)[number]
 
-export interface GoModel {
+export interface OpencodeModel {
   id: string
   name: string
   /** Declared API names, empty when the model declares none this gateway can use. */
   apis: string[]
 }
 
-export interface GoCatalogView {
+export interface OpencodeCatalogView {
   models: number
   fetchedAt: number
   error: string | null
   stale: boolean
 }
 
-export type GoFetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+export type OpencodeFetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
-export interface GoCatalogOptions {
-  fetcher?: GoFetcher
+export interface OpencodeCatalogOptions {
+  fetcher?: OpencodeFetcher
   clock?: Clock
   notify?: () => void
   /** The key to list with. Re-read every refresh so a rotation needs no restart. */
@@ -45,12 +45,12 @@ const CATALOG_TTL_MS = 10 * 60_000
 const CATALOG_TIMEOUT_MS = 30_000
 const CATALOG_MAX_BYTES = 8 * 1024 * 1024
 
-export class GoCatalog {
-  private readonly fetcher: GoFetcher
+export class OpencodeCatalog {
+  private readonly fetcher: OpencodeFetcher
   private readonly clock: Clock
   private readonly notify: (() => void) | undefined
   private readonly key: () => string | undefined
-  private models: GoModel[] = []
+  private models: OpencodeModel[] = []
   private error: string | null = null
   private fetchedAt = 0
   private timer: TimerHandle | null = null
@@ -58,7 +58,7 @@ export class GoCatalog {
   private readonly controllers = new Set<AbortController>()
   private running = false
 
-  constructor(options: GoCatalogOptions) {
+  constructor(options: OpencodeCatalogOptions) {
     this.fetcher = options.fetcher ?? fetch
     this.clock = options.clock ?? systemClock
     this.notify = options.notify
@@ -82,11 +82,11 @@ export class GoCatalog {
     this.controllers.clear()
   }
 
-  current(): readonly GoModel[] {
+  current(): readonly OpencodeModel[] {
     return this.models
   }
 
-  status(): GoCatalogView {
+  status(): OpencodeCatalogView {
     return {
       models: this.models.length,
       fetchedAt: this.fetchedAt,
@@ -131,8 +131,8 @@ export class GoCatalog {
   }
 }
 
-export async function fetchGoCatalog(fetcher: GoFetcher, key: string, signal?: AbortSignal): Promise<GoModel[]> {
-  const url = `${upstreamOrigin("go")}/inference/go/openai/v1/models`
+export async function fetchGoCatalog(fetcher: OpencodeFetcher, key: string, signal?: AbortSignal): Promise<OpencodeModel[]> {
+  const url = `${upstreamOrigin("opencode")}/inference/go/openai/v1/models`
   const response = await fetcher(url, {
     method: "GET",
     headers: { accept: "application/json", authorization: `Bearer ${key}` },
@@ -151,7 +151,7 @@ export async function fetchGoCatalog(fetcher: GoFetcher, key: string, signal?: A
   if (!isRecord(value)) throw new Error("catalog response is not an object")
   const data = (value as { data?: unknown }).data
   if (!Array.isArray(data)) throw new Error("catalog response has no data array")
-  const models: GoModel[] = []
+  const models: OpencodeModel[] = []
   const ids = new Set<string>()
   for (const item of data) {
     if (!isRecord(item)) continue

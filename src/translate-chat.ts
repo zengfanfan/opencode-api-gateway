@@ -4,7 +4,7 @@
  * the shape it speaks; the model catalog decides the shape the upstream wants. Every difference
  * is normalized through `ChatRequest` here, so no caller ever has to know which upstream answered.
  *
- * Command Code is the reason this exists: it serves 12 Claude models only on `/messages` and most
+ * CommandCode is the reason this exists: it serves 12 Claude models only on `/messages` and most
  * other models only on `/chat/completions`. A tier may map either kind on any base.
  */
 import { isRecord } from "./protocols"

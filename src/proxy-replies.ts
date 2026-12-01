@@ -15,7 +15,7 @@ export function noKeyResponse(selection: ReturnType<Pool["select"]>, upstream: U
   )
 }
 
-export function limitedResponse(seconds: number, upstream: UpstreamID = "go"): Response {
+export function limitedResponse(seconds: number, upstream: UpstreamID = "opencode"): Response {
   return jsonResponse(
     { error: { type: "AllKeysLimited", message: `All ${UPSTREAM_LABELS[upstream]} keys are rate limited` } },
     429,

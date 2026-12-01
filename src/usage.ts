@@ -3,7 +3,7 @@ import type { Config } from "./config"
 import type { Pool, KeyState, Meter, Usage } from "./pool"
 import type { Store } from "./store"
 import { upstreamOrigin } from "./test-upstream"
-import { CcUsageReader } from "./cc-usage"
+import { CommandcodeUsageReader } from "./commandcode-usage"
 import type { UpstreamID } from "./upstream-id"
 
 export const USAGE_URL = "https://opencode.ai/zen/go/v1/usage"
@@ -12,8 +12,8 @@ export const USAGE_MAX_BYTES = 1024 * 1024
 
 export type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
 
-/** OpenCode Go always answers with all three windows. */
-export interface GoUsage extends Usage {
+/** OpenCode always answers with all three windows. */
+export interface OpencodeUsage extends Usage {
   rolling: Meter
   weekly: Meter
   monthly: Meter
@@ -39,7 +39,7 @@ export async function fetchUsage(
   fetcher: Fetcher = fetch,
   timeoutMs = USAGE_TIMEOUT_MS,
   signal?: AbortSignal,
-): Promise<GoUsage> {
+): Promise<OpencodeUsage> {
   const first = await requestUsage(key, workspaceID, fetcher, timeoutMs, false, signal)
   if (first.ok) return first.usage
   if ((first.status === 401 || first.status === 403) && workspaceID) {
@@ -52,7 +52,7 @@ export async function fetchUsage(
 
 interface UsageAttempt {
   ok: true
-  usage: GoUsage
+  usage: OpencodeUsage
 }
 
 interface UsageFailure {
@@ -76,7 +76,7 @@ async function requestUsage(
   try {
     const headers: Record<string, string> = { authorization: `Bearer ${key}`, accept: "application/json" }
     if (orgHeader && workspaceID) headers["x-opencode-org-id"] = workspaceID
-    const usageURL = new URL("/zen/go/v1/usage", upstreamOrigin("go")).toString()
+    const usageURL = new URL("/zen/go/v1/usage", upstreamOrigin("opencode")).toString()
     const response = await fetcher(usageURL, { method: "GET", headers, signal: controller.signal })
     if (!response.ok) {
       return {
@@ -103,7 +103,7 @@ async function requestUsage(
   }
 }
 
-export function parseUsage(text: string): GoUsage | undefined {
+export function parseUsage(text: string): OpencodeUsage | undefined {
   let value: unknown
   try {
     value = JSON.parse(text)
@@ -147,7 +147,7 @@ export interface UsagePollerOptions {
   store: Store
   pool: Pool
   config: Config
-  /** Which pool this poller refreshes. Go and Command Code never share a poller. */
+  /** Which pool this poller refreshes. OpenCode and CommandCode never share a poller. */
   upstream?: UpstreamID
   clock?: Clock
   fetcher?: Fetcher
@@ -162,7 +162,7 @@ export class UsagePoller {
   private readonly clock: Clock
   private readonly fetcher: Fetcher
   private readonly onUpdate: (() => void) | undefined
-  private readonly cc: CcUsageReader | null
+  private readonly commandcode: CommandcodeUsageReader | null
   private timer: TimerHandle | null = null
   private allInFlight: Promise<void> | null = null
   private readonly keyInFlight = new Map<string, Promise<void>>()
@@ -175,11 +175,11 @@ export class UsagePoller {
     this.store = options.store
     this.pool = options.pool
     this.config = options.config
-    this.upstream = options.upstream ?? "go"
+    this.upstream = options.upstream ?? "opencode"
     this.clock = options.clock ?? systemClock
     this.fetcher = options.fetcher ?? fetch
     this.onUpdate = options.onUpdate
-    this.cc = this.upstream === "cc" ? new CcUsageReader(this.fetcher, this.clock, this.config.pollSeconds * 1000) : null
+    this.commandcode = this.upstream === "commandcode" ? new CommandcodeUsageReader(this.fetcher, this.clock, this.config.pollSeconds * 1000) : null
   }
 
   start(): void {
@@ -203,8 +203,8 @@ export class UsagePoller {
 
   async refreshAll(): Promise<void> {
     if (this.allInFlight) return this.allInFlight
-    // This poller only ever sees its own pool. Passing all keys here would send Command Code
-    // secrets to the Go usage endpoint, and the reverse.
+    // This poller only ever sees its own pool. Passing all keys here would send CommandCode
+    // secrets to the OpenCode usage endpoint, and the reverse.
     this.pool.sync(this.store.keysFor(this.upstream))
     const run = Promise.allSettled(this.pool.list().map((state) => this.refreshOne(state))).then(() => {
       this.onUpdate?.()
@@ -247,7 +247,7 @@ export class UsagePoller {
   }
 
   private async doRefresh(state: KeyState, controller: AbortController): Promise<void> {
-    if (this.cc) return await this.doRefreshCc(state, controller)
+    if (this.commandcode) return await this.doRefreshCc(state, controller)
     try {
       const usage = await fetchUsage(state.key, state.workspaceID, this.fetcher, USAGE_TIMEOUT_MS, controller.signal)
       if (controller.signal.aborted) return
@@ -267,11 +267,11 @@ export class UsagePoller {
   }
 
   /**
-   * Command Code usage never changes key eligibility: a key works even when `/alpha/*` changes or
+   * CommandCode usage never changes key eligibility: a key works even when `/alpha/*` changes or
    * is unreachable. Only the displayed meters depend on it.
    */
   private async doRefreshCc(state: KeyState, controller: AbortController): Promise<void> {
-    const reader = this.cc!
+    const reader = this.commandcode!
     if (reader.cooling(state.id)) return
     try {
       const result = await reader.read(state.id, state.key, controller.signal)

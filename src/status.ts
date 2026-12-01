@@ -14,7 +14,7 @@ export interface ProviderStatus {
   skippedModels: string[]
   catalog: CatalogView
   /** Model ids the page offers per upstream, refreshed by the provider transform. */
-  models: { go: CatalogModel[]; cc: CatalogModel[] }
+  models: { opencode: CatalogModel[]; commandcode: CatalogModel[] }
 }
 
 export function emptyProviderStatus(): ProviderStatus {
@@ -24,7 +24,7 @@ export function emptyProviderStatus(): ProviderStatus {
     error: null,
     skippedModels: [],
     catalog: emptyCatalogView(),
-    models: { go: [], cc: [] },
+    models: { opencode: [], commandcode: [] },
   }
 }
 

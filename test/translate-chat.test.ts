@@ -3,7 +3,7 @@ import { parseChatRequest, renderChatRequest } from "../src/translate-chat"
 
 describe("chat request translation", () => {
   test("moves an OpenAI request onto the Anthropic shape", () => {
-    // The reason this module exists: a Claude model on Command Code only accepts /messages, so an
+    // The reason this module exists: a Claude model on CommandCode only accepts /messages, so an
     // OpenAI-shaped call has to arrive as blocks, with the system prompt lifted out of messages.
     const request = parseChatRequest(
       "openai",

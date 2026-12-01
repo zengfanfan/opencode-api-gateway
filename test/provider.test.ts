@@ -11,7 +11,7 @@ import type { ProviderEditor } from "@opencode/plugin/promise/provider"
 const directories: string[] = []
 const stores: Store[] = []
 
-const ccCatalog = [
+const commandcodeCatalog = [
   { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextLength: 1_000_000, endpoints: ["/chat/completions"], created: 1 },
   { id: "claude-opus-5-5", name: "Claude Opus 5.5", contextLength: 1_000_000, endpoints: ["/messages"], created: 1 },
 ]
@@ -30,7 +30,7 @@ afterEach(async () => {
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true })
 })
 
-function goModels(claudeVariants?: any[]): Array<[string, any]> {
+function opencodeModels(claudeVariants?: any[]): Array<[string, any]> {
   return [
     [
       "deepseek-v4.1-flash",
@@ -56,7 +56,7 @@ function goModels(claudeVariants?: any[]): Array<[string, any]> {
   ]
 }
 
-function ccModels(): Map<string, any> {
+function commandcodeModels(): Map<string, any> {
   return new Map([
     [
       "deepseek/deepseek-v4.1-flash",
@@ -81,15 +81,15 @@ function editorStub(claudeVariants?: any[]): {
 } {
   const added: Array<{ info: any; models: any[] }> = []
   const removed: string[] = []
-  const models = new Map(goModels(claudeVariants))
+  const models = new Map(opencodeModels(claudeVariants))
   const editor = {
     list: () => [],
     get: (id: string) => {
-      if (id === "opencode-go") {
+      if (id === "opencode-opencode") {
         return {
           provider: {
-            id: "opencode-go",
-            name: "OpenCode Go",
+            id: "opencode-opencode",
+            name: "OpenCode",
             activation: "enabled",
             package: "@opencode/ai/providers/openai-compatible",
             settings: { baseURL: "https://opencode.ai/inference/go/openai/v1" },
@@ -101,12 +101,12 @@ function editorStub(claudeVariants?: any[]): {
         return {
           provider: {
             id: "commandcode",
-            name: "Command Code",
+            name: "CommandCode",
             activation: "enabled",
             package: "@opencode/ai/providers/openai-compatible",
             settings: { baseURL: "https://api.commandcode.ai/provider/v1" },
           },
-          models: ccModels(),
+          models: commandcodeModels(),
         }
       }
       return undefined
@@ -127,10 +127,10 @@ function run(store: Store, port = 19891): { added: Array<{ info: any; models: an
     store: () => store,
     status: () => emptyProviderStatus(),
     setStatus: () => undefined,
-    catalog: () => ccCatalog,
-    catalogStatus: () => ({ models: ccCatalog.length, fetchedAt: 1, error: null, stale: false }),
-    // Both test models really are Go models, so a Go declaration is what makes them offerable.
-    goCatalog: () => [
+    catalog: () => commandcodeCatalog,
+    catalogStatus: () => ({ models: commandcodeCatalog.length, fetchedAt: 1, error: null, stale: false }),
+    // Both test models really are OpenCode models, so a OpenCode declaration is what makes them offerable.
+    opencodeCatalog: () => [
       { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", apis: ["chat-completions"] },
       { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", apis: ["messages"] },
     ],
@@ -169,9 +169,9 @@ describe("provider transform", () => {
     expect(effortFor("high")).toBe("max")
   })
 
-  test("drops a tier whose Go and Command Code cells are both empty", () => {
+  test("drops a tier whose OpenCode and CommandCode cells are both empty", () => {
     const store = tempStore()
-    const off = { go: { id: null, effort: null }, cc: { id: null, effort: null } }
+    const off = { opencode: { id: null, effort: null }, commandcode: { id: null, effort: null } }
     store.setTier("haiku", "low", off)
     store.setTier("haiku", "medium", off)
     store.setTier("haiku", "high", off)
@@ -191,20 +191,20 @@ describe("provider transform", () => {
       setStatus: (_port, value) => {
         status = value
       },
-      catalog: () => ccCatalog,
-      goCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
-      catalogStatus: () => ({ models: ccCatalog.length, fetchedAt: 1, error: null, stale: false }),
+      catalog: () => commandcodeCatalog,
+      opencodeCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
+      catalogStatus: () => ({ models: commandcodeCatalog.length, fetchedAt: 1, error: null, stale: false }),
     })(stub.editor)
     // Sorted by the label the page shows, so the dropdown is not in registry order.
-    expect(status.models.go.map((item: any) => item.id)).toEqual(["claude-haiku-5-5", "deepseek-v4.1-flash"])
-    expect(status.models.cc.map((item: any) => item.id)).toEqual([
+    expect(status.models.opencode.map((item: any) => item.id)).toEqual(["claude-haiku-5-5", "deepseek-v4.1-flash"])
+    expect(status.models.commandcode.map((item: any) => item.id)).toEqual([
       "claude-opus-5-5",
       "deepseek/deepseek-v4.1-flash",
     ])
     // The page must know that a model has no efforts, or it would offer an invalid choice.
-    const flash = status.models.go.find((item: any) => item.id === "deepseek-v4.1-flash")
+    const flash = status.models.opencode.find((item: any) => item.id === "deepseek-v4.1-flash")
     expect(flash.efforts).toEqual(["low", "high", "max"])
-    const haiku = status.models.go.find((item: any) => item.id === "claude-haiku-5-5")
+    const haiku = status.models.opencode.find((item: any) => item.id === "claude-haiku-5-5")
     expect(haiku.efforts).toEqual([])
   })
 
@@ -228,11 +228,11 @@ describe("provider transform", () => {
       setStatus: (_port, value) => {
         status = value
       },
-      catalog: () => ccCatalog,
-      goCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
-      catalogStatus: () => ({ models: ccCatalog.length, fetchedAt: 1, error: null, stale: false }),
+      catalog: () => commandcodeCatalog,
+      opencodeCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
+      catalogStatus: () => ({ models: commandcodeCatalog.length, fetchedAt: 1, error: null, stale: false }),
     })(stub.editor)
-    const haiku = status.models.go.find((item: any) => item.id === "claude-haiku-5-5")
+    const haiku = status.models.opencode.find((item: any) => item.id === "claude-haiku-5-5")
     expect(haiku.efforts).toEqual(["low", "medium", "high", "xhigh", "max"])
   })
 
@@ -273,15 +273,15 @@ describe("provider transform", () => {
       setStatus: (_port, value) => {
         status = value
       },
-      catalog: () => ccCatalog,
-      goCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
-      catalogStatus: () => ({ models: ccCatalog.length, fetchedAt: 1, error: null, stale: false }),
+      catalog: () => commandcodeCatalog,
+      opencodeCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }, { id: "claude-haiku-5-5", name: "Claude Haiku", apis: ["messages"] }],
+      catalogStatus: () => ({ models: commandcodeCatalog.length, fetchedAt: 1, error: null, stale: false }),
     })(stub.editor)
-    const haiku = status.models.go.find((item: any) => item.id === "claude-haiku-5-5")
+    const haiku = status.models.opencode.find((item: any) => item.id === "claude-haiku-5-5")
     expect(haiku.efforts).toEqual(["none", "low", "medium", "high", "xhigh", "max"])
   })
 
-  test("maps only opencode.ai Go base URLs to loopback", () => {    expect(mapBaseURL("https://opencode.ai/inference/go/openai/v1", 19891)).toBe("http://127.0.0.1:19891/v1")
+  test("maps only opencode.ai OpenCode base URLs to loopback", () => {    expect(mapBaseURL("https://opencode.ai/inference/go/openai/v1", 19891)).toBe("http://127.0.0.1:19891/v1")
     expect(mapBaseURL("https://opencode.ai/inference/go/google/v1beta", 1)).toBe("http://127.0.0.1:1/google/v1beta")
     expect(mapBaseURL("https://opencode.ai/inference/go/anthropic/v1", 1)).toBe("http://127.0.0.1:1/anthropic/v1")
     expect(mapBaseURL("https://example.com/v1", 1)).toBeUndefined()
@@ -294,8 +294,8 @@ describe("tier table persistence", () => {
     for (const tier of ["opus", "sonnet", "haiku"] as const) {
       for (const [strength, effort] of [["low", "low"], ["medium", "high"], ["high", "max"]] as const) {
         expect(store.tiers[tier][strength]).toEqual({
-          go: { id: "deepseek-v4.1-flash", effort },
-          cc: { id: "deepseek/deepseek-v4.1-flash", effort },
+          opencode: { id: "deepseek-v4.1-flash", effort },
+          commandcode: { id: "deepseek/deepseek-v4.1-flash", effort },
         })
       }
     }
@@ -303,18 +303,18 @@ describe("tier table persistence", () => {
 
   test("saving one cell leaves the other eight alone", () => {
     const store = tempStore()
-    store.setTier("opus", "high", { go: { id: "claude-haiku-5-5", effort: "high" }, cc: { id: null, effort: null } })
+    store.setTier("opus", "high", { opencode: { id: "claude-haiku-5-5", effort: "high" }, commandcode: { id: null, effort: null } })
     expect(store.tiers.opus.high).toEqual({
-      go: { id: "claude-haiku-5-5", effort: "high" },
-      cc: { id: null, effort: null },
+      opencode: { id: "claude-haiku-5-5", effort: "high" },
+      commandcode: { id: null, effort: null },
     })
     expect(store.tiers.opus.low).toEqual({
-      go: { id: "deepseek-v4.1-flash", effort: "low" },
-      cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
+      opencode: { id: "deepseek-v4.1-flash", effort: "low" },
+      commandcode: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
     expect(store.tiers.sonnet.high).toEqual({
-      go: { id: "deepseek-v4.1-flash", effort: "max" },
-      cc: { id: "deepseek/deepseek-v4.1-flash", effort: "max" },
+      opencode: { id: "deepseek-v4.1-flash", effort: "max" },
+      commandcode: { id: "deepseek/deepseek-v4.1-flash", effort: "max" },
     })
   })
 
@@ -322,28 +322,28 @@ describe("tier table persistence", () => {
     // The earlier shape stored strings; upgrading must not discard the user's mapping.
     const tiers = validateTiers({
       opus: {
-        low: { go: "deepseek-v4.1-flash", cc: "deepseek/deepseek-v4.1-flash" },
-        medium: { go: null, cc: null },
-        high: { go: "claude-haiku-5-5", cc: null },
+        low: { opencode: "deepseek-v4.1-flash", commandcode: "deepseek/deepseek-v4.1-flash" },
+        medium: { opencode: null, commandcode: null },
+        high: { opencode: "claude-haiku-5-5", commandcode: null },
       },
       sonnet: {
-        low: { go: null, cc: null },
-        medium: { go: null, cc: null },
-        high: { go: null, cc: null },
+        low: { opencode: null, commandcode: null },
+        medium: { opencode: null, commandcode: null },
+        high: { opencode: null, commandcode: null },
       },
       haiku: {
-        low: { go: null, cc: null },
-        medium: { go: null, cc: null },
-        high: { go: null, cc: null },
+        low: { opencode: null, commandcode: null },
+        medium: { opencode: null, commandcode: null },
+        high: { opencode: null, commandcode: null },
       },
     })
     expect(tiers?.opus.low).toEqual({
-      go: { id: "deepseek-v4.1-flash", effort: "low" },
-      cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
+      opencode: { id: "deepseek-v4.1-flash", effort: "low" },
+      commandcode: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
     expect(tiers?.opus.high).toEqual({
-      go: { id: "claude-haiku-5-5", effort: "max" },
-      cc: { id: null, effort: null },
+      opencode: { id: "claude-haiku-5-5", effort: "max" },
+      commandcode: { id: null, effort: null },
     })
   })
 
@@ -352,24 +352,24 @@ describe("tier table persistence", () => {
     // An existing file must still load: its old keys map onto the new ones.
     const tiers = validateTiers({
       opus: {
-        low: { go: { id: "deepseek-v4.1-flash", effort: "max" }, cc: { id: null, effort: null } },
-        medium: { go: { id: null, effort: null }, cc: { id: null, effort: null } },
-        high: { go: { id: null, effort: null }, cc: { id: null, effort: null } },
+        low: { opencode: { id: "deepseek-v4.1-flash", effort: "max" }, commandcode: { id: null, effort: null } },
+        medium: { opencode: { id: null, effort: null }, commandcode: { id: null, effort: null } },
+        high: { opencode: { id: null, effort: null }, commandcode: { id: null, effort: null } },
       },
       sonnet: {
-        low: { go: { id: "deepseek-v4.1-flash", effort: "low" }, cc: { id: null, effort: null } },
-        medium: { go: { id: null, effort: null }, cc: { id: null, effort: null } },
-        high: { go: { id: null, effort: null }, cc: { id: null, effort: null } },
+        low: { opencode: { id: "deepseek-v4.1-flash", effort: "low" }, commandcode: { id: null, effort: null } },
+        medium: { opencode: { id: null, effort: null }, commandcode: { id: null, effort: null } },
+        high: { opencode: { id: null, effort: null }, commandcode: { id: null, effort: null } },
       },
       haiku: {
-        low: { go: { id: "deepseek-v4.1-pro", effort: "high" }, cc: { id: null, effort: null } },
-        medium: { go: { id: null, effort: null }, cc: { id: null, effort: null } },
-        high: { go: { id: null, effort: null }, cc: { id: null, effort: null } },
+        low: { opencode: { id: "deepseek-v4.1-pro", effort: "high" }, commandcode: { id: null, effort: null } },
+        medium: { opencode: { id: null, effort: null }, commandcode: { id: null, effort: null } },
+        high: { opencode: { id: null, effort: null }, commandcode: { id: null, effort: null } },
       },
     })
-    expect(tiers?.opus.low.go).toEqual({ id: "deepseek-v4.1-flash", effort: "max" })
-    expect(tiers?.sonnet.low.go).toEqual({ id: "deepseek-v4.1-flash", effort: "low" })
-    expect(tiers?.haiku.low.go).toEqual({ id: "deepseek-v4.1-pro", effort: "high" })
+    expect(tiers?.opus.low.opencode).toEqual({ id: "deepseek-v4.1-flash", effort: "max" })
+    expect(tiers?.sonnet.low.opencode).toEqual({ id: "deepseek-v4.1-flash", effort: "low" })
+    expect(tiers?.haiku.low.opencode).toEqual({ id: "deepseek-v4.1-pro", effort: "high" })
   })
 
   test("the default labels are Haiku / Sonnet / Opus, and the ids never move", () => {

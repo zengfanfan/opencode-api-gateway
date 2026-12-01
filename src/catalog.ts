@@ -6,7 +6,7 @@ export const CATALOG_TIMEOUT_MS = 10_000
 export const CATALOG_MAX_BYTES = 1024 * 1024
 export const CATALOG_TTL_MS = 60 * 60 * 1000
 
-export interface CcModel {
+export interface CommandcodeModel {
   id: string
   name: string
   contextLength: number
@@ -26,10 +26,10 @@ export function emptyCatalogView(): CatalogView {
 }
 
 /** Stable local model id derived only from the upstream id, so the proxy can reverse it. */
-export function ccLocalID(upstreamID: string): string | undefined {
+export function commandcodeLocalID(upstreamID: string): string | undefined {
   if (!upstreamID || upstreamID.includes("#")) return undefined
-  const id = `cc-${upstreamID.replace(/[^A-Za-z0-9._-]/g, "-")}`
-  return id === "cc-" ? undefined : id
+  const id = `commandcode-${upstreamID.replace(/[^A-Za-z0-9._-]/g, "-")}`
+  return id === "commandcode-" ? undefined : id
 }
 
 export type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
@@ -40,11 +40,11 @@ export interface CatalogOptions {
   notify?: () => void
 }
 
-export class CcCatalog {
+export class CommandcodeCatalog {
   private readonly fetcher: Fetcher
   private readonly clock: Clock
   private readonly notify: (() => void) | undefined
-  private models: CcModel[] = []
+  private models: CommandcodeModel[] = []
   private error: string | null = null
   private fetchedAt = 0
   private timer: TimerHandle | null = null
@@ -75,7 +75,7 @@ export class CcCatalog {
     this.controllers.clear()
   }
 
-  current(): readonly CcModel[] {
+  current(): readonly CommandcodeModel[] {
     return this.models
   }
 
@@ -118,8 +118,8 @@ export class CcCatalog {
   }
 }
 
-export async function fetchCatalog(fetcher: Fetcher = fetch, signal?: AbortSignal): Promise<CcModel[]> {
-  const url = `${upstreamOrigin("cc")}/provider/v1/models`
+export async function fetchCatalog(fetcher: Fetcher = fetch, signal?: AbortSignal): Promise<CommandcodeModel[]> {
+  const url = `${upstreamOrigin("commandcode")}/provider/v1/models`
   const response = await fetcher(url, {
     method: "GET",
     headers: { accept: "application/json" },
@@ -138,7 +138,7 @@ export async function fetchCatalog(fetcher: Fetcher = fetch, signal?: AbortSigna
   if (typeof value !== "object" || value === null) throw new Error("catalog response is not an object")
   const data = (value as { data?: unknown }).data
   if (!Array.isArray(data)) throw new Error("catalog response has no data array")
-  const models: CcModel[] = []
+  const models: CommandcodeModel[] = []
   const ids = new Set<string>()
   for (const item of data) {
     if (typeof item !== "object" || item === null) continue

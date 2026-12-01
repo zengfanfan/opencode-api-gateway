@@ -10,34 +10,34 @@ import { createProxy, type ProxyDeps, type ProxyFetcher } from "../src/proxy"
 const directories: string[] = []
 const stores: Store[] = []
 
-function setup(goKeys = 1, ccKeys = 0) {
+function setup(opencodeKeys = 1, commandcodeKeys = 0) {
   const directory = mkdtempSync(join(tmpdir(), "gateway-units-"))
   directories.push(directory)
   const store = new Store({ dataFile: join(directory, "api-gateway.json") })
   store.open()
   stores.push(store)
-  for (let index = 0; index < goKeys; index++) store.addKey({ label: `Go #${index + 1}`, key: `oc_sk_${index}` })
-  for (let index = 0; index < ccKeys; index++) store.addKey({ upstream: "cc", label: `CC #${index + 1}`, key: `cmd_sk_${index}` })
+  for (let index = 0; index < opencodeKeys; index++) store.addKey({ label: `OpenCode #${index + 1}`, key: `oc_sk_${index}` })
+  for (let index = 0; index < commandcodeKeys; index++) store.addKey({ upstream: "commandcode", label: `CommandCode #${index + 1}`, key: `cmd_sk_${index}` })
   const config = parseOptions({ hedgeDelayMs: 50, attemptTimeoutMs: 2000, globalDeadlineMs: 4000, maxInflight: 2 })
-  const goPool = new Pool(config)
-  goPool.sync(store.keysFor("go"))
-  const ccPool = new Pool(config)
-  ccPool.sync(store.keysFor("cc"))
-  return { store, goPool, ccPool, config }
+  const opencodePool = new Pool(config)
+  opencodePool.sync(store.keysFor("opencode"))
+  const commandcodePool = new Pool(config)
+  commandcodePool.sync(store.keysFor("commandcode"))
+  return { store, opencodePool, commandcodePool, config }
 }
 
-const pollers = { go: { scheduleRefresh: () => undefined }, cc: { scheduleRefresh: () => undefined } } as unknown as ProxyDeps["pollers"]
+const pollers = { opencode: { scheduleRefresh: () => undefined }, commandcode: { scheduleRefresh: () => undefined } } as unknown as ProxyDeps["pollers"]
 
 function deps(value: ReturnType<typeof setup>, fetcher: ProxyFetcher): ProxyDeps {
   return {
     store: value.store,
-    pools: { go: value.goPool, cc: value.ccPool },
+    pools: { opencode: value.opencodePool, commandcode: value.commandcodePool },
     config: value.config,
     pollers,
-    // A cell mapped to a Command Code model is only attempted when the catalog knows that model.
-    ccModels: () => [{ id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek", contextLength: 1, endpoints: ["/chat/completions"], created: 1 }],
-    // Same for Go: the cell is only attempted when the model declares an API we can speak.
-    goCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }],
+    // A cell mapped to a CommandCode model is only attempted when the catalog knows that model.
+    commandcodeModels: () => [{ id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek", contextLength: 1, endpoints: ["/chat/completions"], created: 1 }],
+    // Same for OpenCode: the cell is only attempted when the model declares an API we can speak.
+    opencodeCatalog: () => [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions"] }],
     fetcher,
   }
 }
@@ -132,7 +132,7 @@ describe("tier endpoints", () => {
 })
 
 describe("upstream isolation", () => {
-  test("Command Code never receives OpenCode session headers", async () => {
+  test("CommandCode never receives OpenCode session headers", async () => {
     const value = setup(0, 1)
     const seen: Headers[] = []
     const proxy = createProxy(
@@ -141,7 +141,7 @@ describe("upstream isolation", () => {
         return sse()
       }),
     )
-    value.store.tiers.haiku.low.cc = { id: "deepseek/deepseek-v4.1-flash", effort: null }
+    value.store.tiers.haiku.low.commandcode = { id: "deepseek/deepseek-v4.1-flash", effort: null }
     await proxy(
       new Request("http://127.0.0.1:9999/v1/chat/completions", {
         method: "POST",

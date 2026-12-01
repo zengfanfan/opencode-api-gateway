@@ -92,13 +92,13 @@ describe("store open", () => {
     const { store, path } = newStore()
     expect(store.open()).toBe(true)
     const clientKey = store.clientKey
-    store.addKey({ label: "Go #1", key: "oc_sk_first" })
+    store.addKey({ label: "OpenCode #1", key: "oc_sk_first" })
     await store.dispose()
 
     const reopened = track(new Store({ dataFile: path }))
     expect(reopened.open()).toBe(true)
     expect(reopened.clientKey).toBe(clientKey)
-    expect(reopened.snapshot().keys.map((item) => item.label)).toEqual(["Go #1"])
+    expect(reopened.snapshot().keys.map((item) => item.label)).toEqual(["OpenCode #1"])
     expect(reopened.statusView.recovery).toBeNull()
   })
 
@@ -225,13 +225,13 @@ describe("store keys", () => {
   test("add, duplicate, remove, and reorder", () => {
     const { store } = newStore()
     expect(store.open()).toBe(true)
-    const first = store.addKey({ label: "Go #1", key: "oc_sk_one" })
-    const second = store.addKey({ label: "Go #2", key: "oc_sk_two" })
+    const first = store.addKey({ label: "OpenCode #1", key: "oc_sk_one" })
+    const second = store.addKey({ label: "OpenCode #2", key: "oc_sk_two" })
     expect(store.snapshot().keys.map((item) => item.id)).toEqual([first.id, second.id])
     expect(() => store.addKey({ label: "dup", key: "oc_sk_one" })).toThrow(KeyError)
-    store.reorderKeys("go", [second.id, first.id])
+    store.reorderKeys("opencode", [second.id, first.id])
     expect(store.snapshot().keys.map((item) => item.id)).toEqual([second.id, first.id])
-    expect(() => store.reorderKeys("go", [second.id])).toThrow(KeyError)
+    expect(() => store.reorderKeys("opencode", [second.id])).toThrow(KeyError)
     store.removeKey(first.id)
     expect(store.snapshot().keys.map((item) => item.id)).toEqual([second.id])
     expect(() => store.removeKey(first.id)).toThrow(KeyError)
@@ -240,8 +240,8 @@ describe("store keys", () => {
   test("edits a key's label and secret without moving the others", () => {
     const { store } = newStore()
     expect(store.open()).toBe(true)
-    const first = store.addKey({ label: "Go #1", key: "oc_sk_one" })
-    const second = store.addKey({ label: "Go #2", key: "oc_sk_two" })
+    const first = store.addKey({ label: "OpenCode #1", key: "oc_sk_one" })
+    const second = store.addKey({ label: "OpenCode #2", key: "oc_sk_two" })
 
     store.updateKey(first.id, { label: "renamed" })
     expect(store.keys[0]!.label).toBe("renamed")
@@ -267,17 +267,17 @@ describe("store keys", () => {
   test("edits a workspace, but only on the pool that has one", () => {
     const { store } = newStore()
     expect(store.open()).toBe(true)
-    const go = store.addKey({ label: "Go #1", key: "oc_sk_one" })
-    const cc = store.addKey({ upstream: "cc", label: "CC #1", key: "cmd_sk_one" })
+    const opencode = store.addKey({ label: "OpenCode #1", key: "oc_sk_one" })
+    const commandcode = store.addKey({ upstream: "commandcode", label: "CommandCode #1", key: "cmd_sk_one" })
 
-    store.updateKey(go.id, { workspaceID: "ws_123" })
-    expect(store.keys.find((item) => item.id === go.id)?.workspaceID).toBe("ws_123")
-    store.updateKey(go.id, { workspaceID: null })
-    expect(store.keys.find((item) => item.id === go.id)?.workspaceID).toBeUndefined()
+    store.updateKey(opencode.id, { workspaceID: "ws_123" })
+    expect(store.keys.find((item) => item.id === opencode.id)?.workspaceID).toBe("ws_123")
+    store.updateKey(opencode.id, { workspaceID: null })
+    expect(store.keys.find((item) => item.id === opencode.id)?.workspaceID).toBeUndefined()
 
-    // The Command Code pool has no workspace, so a value for it is ignored rather than stored.
-    store.updateKey(cc.id, { workspaceID: "ws_456" })
-    expect(store.keys.find((item) => item.id === cc.id)?.workspaceID).toBeUndefined()
+    // The CommandCode pool has no workspace, so a value for it is ignored rather than stored.
+    store.updateKey(commandcode.id, { workspaceID: "ws_456" })
+    expect(store.keys.find((item) => item.id === commandcode.id)?.workspaceID).toBeUndefined()
   })
 
   test("reorders across upstreams, because the page shows one list", () => {
@@ -285,31 +285,31 @@ describe("store keys", () => {
     // to be expressible. Without this the arrows did nothing whenever each pool held one key.
     const { store } = newStore()
     expect(store.open()).toBe(true)
-    const go = store.addKey({ label: "Go #1", key: "oc_sk_one" })
-    const cc = store.addKey({ upstream: "cc", label: "CC #1", key: "cmd_sk_one" })
-    expect(store.snapshot().keys.map((item) => item.id)).toEqual([go.id, cc.id])
+    const opencode = store.addKey({ label: "OpenCode #1", key: "oc_sk_one" })
+    const commandcode = store.addKey({ upstream: "commandcode", label: "CommandCode #1", key: "cmd_sk_one" })
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([opencode.id, commandcode.id])
     // No upstream argument: the whole list is permuted.
-    store.reorderKeys(null, [cc.id, go.id])
-    expect(store.snapshot().keys.map((item) => item.id)).toEqual([cc.id, go.id])
+    store.reorderKeys(null, [commandcode.id, opencode.id])
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([commandcode.id, opencode.id])
     // A partial list is still rejected, so a dropped row cannot silently delete keys.
-    expect(() => store.reorderKeys(null, [cc.id])).toThrow(KeyError)
+    expect(() => store.reorderKeys(null, [commandcode.id])).toThrow(KeyError)
   })
 
   test("a per-upstream reorder leaves the other pool untouched", () => {
     const { store } = newStore()
     expect(store.open()).toBe(true)
-    const goA = store.addKey({ label: "Go #1", key: "oc_sk_a" })
-    const cc = store.addKey({ upstream: "cc", label: "CC #1", key: "cmd_sk_one" })
-    const goB = store.addKey({ label: "Go #2", key: "oc_sk_b" })
-    store.reorderKeys("go", [goB.id, goA.id])
-    // Only the Go slots changed; the Command Code key kept its place in the unified list.
-    expect(store.snapshot().keys.map((item) => item.id)).toEqual([goB.id, cc.id, goA.id])
+    const opencodeA = store.addKey({ label: "OpenCode #1", key: "oc_sk_a" })
+    const commandcode = store.addKey({ upstream: "commandcode", label: "CommandCode #1", key: "cmd_sk_one" })
+    const opencodeB = store.addKey({ label: "OpenCode #2", key: "oc_sk_b" })
+    store.reorderKeys("opencode", [opencodeB.id, opencodeA.id])
+    // Only the OpenCode slots changed; the CommandCode key kept its place in the unified list.
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([opencodeB.id, commandcode.id, opencodeA.id])
   })
 
   test("masks keys and never returns the raw value in snapshots", () => {
     const { store } = newStore()
     expect(store.open()).toBe(true)
-    store.addKey({ label: "Go #1", key: "oc_sk_12345678abcd" })
+    store.addKey({ label: "OpenCode #1", key: "oc_sk_12345678abcd" })
     const snapshot = store.snapshot()
     expect(snapshot.keys[0]!.masked).toBe("oc_s\u2022\u2022\u2022\u2022abcd")
     expect(JSON.stringify(snapshot)).not.toContain("oc_sk_12345678abcd")
@@ -321,7 +321,7 @@ describe("store sync", () => {
     const clock = new FakeClock()
     const { store, path } = newStore({ clock })
     expect(store.open()).toBe(true)
-    store.addKey({ label: "Go #1", key: "oc_sk_one" })
+    store.addKey({ label: "OpenCode #1", key: "oc_sk_one" })
     let changed = 0
     store.startSync(
       () => changed++,
@@ -329,7 +329,7 @@ describe("store sync", () => {
     )
     const data = emptyData()
     data.clientKey = store.clientKey!
-    data.keys = [{ id: "key_other", label: "Changed", key: "oc_sk_two", upstream: "go", createdAt: clock.now() }]
+    data.keys = [{ id: "key_other", label: "Changed", key: "oc_sk_two", upstream: "opencode", createdAt: clock.now() }]
     writeDataFile(path, data)
     clock.advance(5_000)
     expect(changed).toBe(1)
@@ -350,15 +350,63 @@ describe("store multi-upstream", () => {
     writeRaw(path, {
       version: 1,
       clientKey,
-      keys: [{ id: "key_a", label: "Go #1", key: "oc_sk_a", workspaceID: "wrk_1", createdAt: 5 }],
+      keys: [{ id: "key_a", label: "OpenCode #1", key: "oc_sk_a", workspaceID: "wrk_1", createdAt: 5 }],
     })
     expect(store.open()).toBe(true)
-    expect(store.keysFor("go")).toEqual([
-      { id: "key_a", label: "Go #1", key: "oc_sk_a", upstream: "go", workspaceID: "wrk_1", createdAt: 5 },
+    expect(store.keysFor("opencode")).toEqual([
+      { id: "key_a", label: "OpenCode #1", key: "oc_sk_a", upstream: "opencode", workspaceID: "wrk_1", createdAt: 5 },
     ])
     expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(1)
-    store.addKey({ label: "Go #2", key: "oc_sk_b" })
+    store.addKey({ label: "OpenCode #2", key: "oc_sk_b" })
+    expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(4)
+  })
+
+  test("reads a v3 file whose platforms are still named go and cc", () => {
+    // The rename must not lose a user's keys or their cell mappings: this is the exact file the
+    // previous build wrote.
+    const { store, path } = newStore()
+    writeRaw(path, {
+      version: 3,
+      enabled: true,
+      clientKey,
+      keys: [
+        { id: "key_a", label: "OpenCode #1", key: "oc_sk_a", upstream: "go", createdAt: 5 },
+        { id: "key_b", label: "CommandCode #1", key: "cmd_sk_b", upstream: "cc", createdAt: 6 },
+      ],
+      tiers: {
+        haiku: {
+          low: { go: { id: "m1", effort: "low" }, cc: { id: "m2", effort: "low" } },
+          medium: { go: { id: "m1", effort: "high" }, cc: { id: "m2", effort: "high" } },
+          high: { go: { id: "m1", effort: "max" }, cc: { id: "m2", effort: "max" } },
+        },
+        sonnet: {
+          low: { go: { id: "m3", effort: "low" }, cc: null },
+          medium: { go: { id: "m3", effort: "high" }, cc: null },
+          high: { go: { id: "m3", effort: "max" }, cc: null },
+        },
+        opus: {
+          low: { go: { id: "m4", effort: "low" }, cc: { id: "m5", effort: "low" } },
+          medium: { go: { id: "m4", effort: "high" }, cc: { id: "m5", effort: "high" } },
+          high: { go: { id: "m4", effort: "max" }, cc: { id: "m5", effort: "max" } },
+        },
+      },
+      tierLabels: { opus: "Deep" },
+    })
+    expect(store.open()).toBe(true)
+    expect(store.keys.map((item) => item.upstream)).toEqual(["opencode", "commandcode"])
+    expect(store.tiers.haiku.low).toEqual({
+      opencode: { id: "m1", effort: "low" },
+      commandcode: { id: "m2", effort: "low" },
+    })
+    expect(store.tiers.sonnet.high).toEqual({
+      opencode: { id: "m3", effort: "max" },
+      commandcode: { id: null, effort: null },
+    })
+    expect(store.tierLabels.opus).toBe("Deep")
+    // Reading does not rewrite the file; the next write stores the new shape.
     expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(3)
+    store.setTierLabel("opus", "Deep")
+    expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(4)
   })
 
   test("keeps more than 20 v1 keys instead of calling the file corrupt", () => {
@@ -368,13 +416,13 @@ describe("store multi-upstream", () => {
       clientKey,
       keys: Array.from({ length: 21 }, (_, index) => ({
         id: `key_${index}`,
-        label: `Go #${index}`,
+        label: `OpenCode #${index}`,
         key: `oc_sk_${index}`,
         createdAt: index,
       })),
     })
     expect(store.open()).toBe(true)
-    expect(store.keysFor("go")).toHaveLength(21)
+    expect(store.keysFor("opencode")).toHaveLength(21)
     expect(store.statusView.recovery).toBeNull()
   })
 
@@ -390,15 +438,15 @@ describe("store multi-upstream", () => {
     expect(store.keys).toEqual([])
   })
 
-  test("drops workspaceID from cc records", () => {
+  test("drops workspaceID from commandcode records", () => {
     const { store, path } = newStore()
     writeRaw(path, {
       version: 2,
       clientKey,
-      keys: [{ id: "key_a", label: "CC #1", key: "cmd_a", upstream: "cc", workspaceID: "wrk", createdAt: 1 }],
+      keys: [{ id: "key_a", label: "CommandCode #1", key: "cmd_a", upstream: "commandcode", workspaceID: "wrk", createdAt: 1 }],
     })
     expect(store.open()).toBe(true)
-    expect(store.keysFor("cc")).toEqual([{ id: "key_a", label: "CC #1", key: "cmd_a", upstream: "cc", createdAt: 1 }])
+    expect(store.keysFor("commandcode")).toEqual([{ id: "key_a", label: "CommandCode #1", key: "cmd_a", upstream: "commandcode", createdAt: 1 }])
   })
 
   test("a v2 file migrates to the default tiers and stays on", () => {
@@ -406,12 +454,12 @@ describe("store multi-upstream", () => {
     writeRaw(path, {
       version: 2,
       clientKey,
-      keys: [{ id: "key_a", label: "Go #1", key: "oc_sk_a", upstream: "go", createdAt: 1 }],
+      keys: [{ id: "key_a", label: "OpenCode #1", key: "oc_sk_a", upstream: "opencode", createdAt: 1 }],
     })
     expect(store.open()).toBe(true)
     expect(store.tiers.opus.low).toEqual({
-      go: { id: "deepseek-v4.1-flash", effort: "low" },
-      cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
+      opencode: { id: "deepseek-v4.1-flash", effort: "low" },
+      commandcode: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
   })
 
@@ -421,8 +469,8 @@ describe("store multi-upstream", () => {
       version: 3,
       enabled: true,
       clientKey,
-      keys: [{ id: "key_a", label: "Go #1", key: "oc_sk_a", upstream: "go", createdAt: 1 }],
-      tiers: { opus: { low: { go: "x", cc: null } } },
+      keys: [{ id: "key_a", label: "OpenCode #1", key: "oc_sk_a", upstream: "opencode", createdAt: 1 }],
+      tiers: { opus: { low: { opencode: "x", commandcode: null } } },
     })
     expect(store.open()).toBe(true)
     expect(store.statusView.recovery?.type).toBe("backup-corrupt")
@@ -432,21 +480,21 @@ describe("store multi-upstream", () => {
   test("enforces 20 keys per upstream and keeps the other pool untouched", () => {
     const { store } = newStore()
     expect(store.open()).toBe(true)
-    for (let index = 0; index < 20; index++) store.addKey({ upstream: "cc", label: "", key: `cmd_${index}` })
-    expect(() => store.addKey({ upstream: "cc", label: "", key: "cmd_extra" })).toThrow(KeyError)
-    expect(store.addKey({ upstream: "go", label: "", key: "oc_sk_go" }).label).toBe("OpenCode #1")
-    expect(store.keysFor("cc")).toHaveLength(20)
-    expect(store.keysFor("go")).toHaveLength(1)
+    for (let index = 0; index < 20; index++) store.addKey({ upstream: "commandcode", label: "", key: `cmd_${index}` })
+    expect(() => store.addKey({ upstream: "commandcode", label: "", key: "cmd_extra" })).toThrow(KeyError)
+    expect(store.addKey({ upstream: "opencode", label: "", key: "oc_sk_go" }).label).toBe("OpenCode #1")
+    expect(store.keysFor("commandcode")).toHaveLength(20)
+    expect(store.keysFor("opencode")).toHaveLength(1)
   })
 
   test("reorders one upstream in place and leaves the other positions alone", () => {
     const { store } = newStore()
     expect(store.open()).toBe(true)
     const go1 = store.addKey({ label: "go1", key: "oc_sk_1" })
-    const cc1 = store.addKey({ upstream: "cc", label: "cc1", key: "cmd_1" })
+    const cc1 = store.addKey({ upstream: "commandcode", label: "cc1", key: "cmd_1" })
     const go2 = store.addKey({ label: "go2", key: "oc_sk_2" })
-    const cc2 = store.addKey({ upstream: "cc", label: "cc2", key: "cmd_2" })
-    store.reorderKeys("go", [go2.id, go1.id])
+    const cc2 = store.addKey({ upstream: "commandcode", label: "cc2", key: "cmd_2" })
+    store.reorderKeys("opencode", [go2.id, go1.id])
     expect(store.keys.map((item) => item.label)).toEqual(["go2", "cc1", "go1", "cc2"])
     expect(store.snapshot().keys.map((item) => [item.label, item.order])).toEqual([
       ["go2", 0],
@@ -454,7 +502,7 @@ describe("store multi-upstream", () => {
       ["go1", 1],
       ["cc2", 1],
     ])
-    expect(cc1.id).toBe(store.keysFor("cc")[0]!.id)
-    expect(cc2.id).toBe(store.keysFor("cc")[1]!.id)
+    expect(cc1.id).toBe(store.keysFor("commandcode")[0]!.id)
+    expect(cc2.id).toBe(store.keysFor("commandcode")[1]!.id)
   })
 })

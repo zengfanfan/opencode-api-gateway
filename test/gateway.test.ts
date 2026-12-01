@@ -35,9 +35,9 @@ function tempStore(options: { failMarker?: boolean } = {}): { store: Store; dire
 function ctx(store: Store, canRetry = false): AdminContext {
   const config = parseOptions({}, process.cwd())
   const pool = new Pool(config)
-  pool.sync(store.keysFor("go"))
-  const ccPool = new Pool(config)
-  ccPool.sync(store.keysFor("cc"))
+  pool.sync(store.keysFor("opencode"))
+  const commandcodePool = new Pool(config)
+  commandcodePool.sync(store.keysFor("commandcode"))
   const poller = new UsagePoller({
     store,
     pool,
@@ -55,16 +55,16 @@ function ctx(store: Store, canRetry = false): AdminContext {
       ),
   })
   const pollers = {
-    go: poller,
-    cc: new UsagePoller({ store, pool: ccPool, config, upstream: "cc", fetcher: async () => new Response("{}", { status: 404 }) }),
+    opencode: poller,
+    commandcode: new UsagePoller({ store, pool: commandcodePool, config, upstream: "commandcode", fetcher: async () => new Response("{}", { status: 404 }) }),
   }
   poller.stop()
-  pollers.cc.stop()
+  pollers.commandcode.stop()
   let recovered = 0
   let gateway: Gateway | undefined
   const context: AdminContext = {
     store,
-    pools: { go: pool, cc: ccPool },
+    pools: { opencode: pool, commandcode: commandcodePool },
     pollers,
     catalog: {
       refresh: async () => undefined,
@@ -79,7 +79,7 @@ function ctx(store: Store, canRetry = false): AdminContext {
       error: null,
       skippedModels: [],
       catalog: { models: 0, fetchedAt: 0, error: null, stale: true },
-      models: { go: [], cc: [] },
+      models: { opencode: [], commandcode: [] },
     }),
     initializing: () => false,
     canRetryStore: () => canRetry,
@@ -123,7 +123,7 @@ describe("gateway routes", () => {
   test("serves health, config, usage, and the page", async () => {
     const { store } = tempStore()
     const { gateway } = await start(store)
-    store.addKey({ label: "Go #1", key: "oc_sk_sentinel_123456" })
+    store.addKey({ label: "OpenCode #1", key: "oc_sk_sentinel_123456" })
     const health = await fetch(`${base(gateway)}/health`).then((response) => response.json() as Promise<any>)
     expect(health.ok).toBe(true)
     expect(health.port).toBe(gateway.port)
@@ -142,7 +142,7 @@ describe("gateway routes", () => {
 
     const usage = await fetch(`${base(gateway)}/usage`).then((response) => response.json() as Promise<any>)
     expect(usage.keys[0].masked).toBe("oc_s\u2022\u2022\u2022\u20223456")
-    expect(usage.keys[0].upstream).toBe("go")
+    expect(usage.keys[0].upstream).toBe("opencode")
     // No usage poll ran in this test, so every window is unknown rather than zero.
     expect(usage.combined.rolling).toBeNull()
     expect(usage.combined.weekly).toBeNull()
@@ -180,18 +180,18 @@ describe("gateway routes", () => {
     expect(order.status).toBe(200)
     expect(store.snapshot().keys.map((item) => item.id)).toEqual([secondBody.key.id, firstBody.key.id])
 
-    // The page shows both pools in one list, so a Command Code key has to be movable past a Go
-    // key. Before this the handler defaulted a missing `upstream` to "go" and the move was lost.
-    const ccKey = store.addKey({ upstream: "cc", label: "cc one", key: "cmd_sk_one" })
+    // The page shows both pools in one list, so a CommandCode key has to be movable past a OpenCode
+    // key. Before this the handler defaulted a missing `upstream` to "opencode" and the move was lost.
+    const commandcodeKey = store.addKey({ upstream: "commandcode", label: "commandcode one", key: "cmd_sk_one" })
     const mixed = await fetch(`${base(gateway)}/admin/keys/order`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ids: [ccKey.id, secondBody.key.id, firstBody.key.id] }),
+      body: JSON.stringify({ ids: [commandcodeKey.id, secondBody.key.id, firstBody.key.id] }),
     })
     expect(mixed.status).toBe(200)
-    expect(store.snapshot().keys.map((item) => item.id)).toEqual([ccKey.id, secondBody.key.id, firstBody.key.id])
-    // Removed again so the rest of this test still sees only its own Go keys.
-    store.removeKey(ccKey.id)
+    expect(store.snapshot().keys.map((item) => item.id)).toEqual([commandcodeKey.id, secondBody.key.id, firstBody.key.id])
+    // Removed again so the rest of this test still sees only its own OpenCode keys.
+    store.removeKey(commandcodeKey.id)
 
     const remove = await fetch(`${base(gateway)}/admin/keys/${firstBody.key.id}`, {
       method: "DELETE",
@@ -238,8 +238,8 @@ describe("gateway routes", () => {
     expect((await patch({ key: "oc_sk_three" })).status).toBe(409)
 
     // Moving a key between platforms is add-and-delete, so it is rejected rather than ignored.
-    expect((await patch({ upstream: "cc" })).status).toBe(400)
-    expect(store.keys[0]!.upstream).toBe("go")
+    expect((await patch({ upstream: "commandcode" })).status).toBe(400)
+    expect(store.keys[0]!.upstream).toBe("opencode")
 
     expect((await patch({ label: "  " })).status).toBe(400)
     expect((await fetch(`${base(gateway)}/admin/keys/key_missing`, {
@@ -249,7 +249,7 @@ describe("gateway routes", () => {
     })).status).toBe(404)
   })
 
-  test("keeps Go and Command Code keys in separate pools", async () => {
+  test("keeps OpenCode and CommandCode keys in separate pools", async () => {
     const { store } = tempStore()
     const { gateway, context } = await start(store)
     const add = (body: unknown) =>
@@ -258,21 +258,21 @@ describe("gateway routes", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       })
-    expect((await add({ label: "go", key: "oc_sk_go" })).status).toBe(201)
-    expect((await add({ label: "cc", key: "cmd_cc", upstream: "cc" })).status).toBe(201)
+    expect((await add({ label: "opencode", key: "oc_sk_go" })).status).toBe(201)
+    expect((await add({ label: "commandcode", key: "cmd_cc", upstream: "commandcode" })).status).toBe(201)
 
     const usage = (await fetch(`${base(gateway)}/usage`).then((response) => response.json())) as any
     expect(usage.keys.map((item: any) => [item.label, item.upstream])).toEqual([
-      ["go", "go"],
-      ["cc", "cc"],
+      ["opencode", "opencode"],
+      ["commandcode", "commandcode"],
     ])
-    // Command Code never answered here, so one key has no usage data.
+    // CommandCode never answered here, so one key has no usage data.
     expect(usage.combined.rolling).toBeNull()
     expect(usage.combined.unknown).toBe(2)
 
-    const admin = context as unknown as { pools: { go: Pool; cc: Pool } }
-    expect(admin.pools.go.list().map((item) => item.key)).toEqual(["oc_sk_go"])
-    expect(admin.pools.cc.list().map((item) => item.key)).toEqual(["cmd_cc"])
+    const admin = context as unknown as { pools: { opencode: Pool; commandcode: Pool } }
+    expect(admin.pools.opencode.list().map((item) => item.key)).toEqual(["oc_sk_go"])
+    expect(admin.pools.commandcode.list().map((item) => item.key)).toEqual(["cmd_cc"])
 
     const health = (await fetch(`${base(gateway)}/health`).then((response) => response.json())) as any
     expect(health.keys).toBe(2)
@@ -294,24 +294,24 @@ describe("gateway routes", () => {
       })
     const before = store.tiers.opus.low
     expect(before).toEqual({
-      go: { id: "deepseek-v4.1-flash", effort: "low" },
-      cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
+      opencode: { id: "deepseek-v4.1-flash", effort: "low" },
+      commandcode: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
 
-    // Only `go`: the CC mapping must survive, or one edit silently erases the fallback.
+    // Only `opencode`: the CommandCode mapping must survive, or one edit silently erases the fallback.
     const partial = (await (
-      await save({ tier: "opus", strength: "low", go: { id: "claude-haiku-5-5", effort: "high" } })
+      await save({ tier: "opus", strength: "low", opencode: { id: "claude-haiku-5-5", effort: "high" } })
     ).json()) as any
     expect(partial.tiers.opus.low).toEqual({
-      go: { id: "claude-haiku-5-5", effort: "high" },
-      cc: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
+      opencode: { id: "claude-haiku-5-5", effort: "high" },
+      commandcode: { id: "deepseek/deepseek-v4.1-flash", effort: "low" },
     })
 
     // An explicit null still clears it.
     const cleared = (await (
-      await save({ tier: "opus", strength: "low", go: { id: "claude-haiku-5-5", effort: "high" }, cc: null })
+      await save({ tier: "opus", strength: "low", opencode: { id: "claude-haiku-5-5", effort: "high" }, commandcode: null })
     ).json()) as any
-    expect(cleared.tiers.opus.low).toEqual({ go: { id: "claude-haiku-5-5", effort: "high" }, cc: { id: null, effort: null } })
+    expect(cleared.tiers.opus.low).toEqual({ opencode: { id: "claude-haiku-5-5", effort: "high" }, commandcode: { id: null, effort: null } })
   })
 
   test("a model saved without an effort keeps the cell's previous effort", async () => {
@@ -324,8 +324,8 @@ describe("gateway routes", () => {
         body: JSON.stringify(body),
       })
     // Choosing a different model through a script that only sends the id must not lose the effort.
-    const result = (await (await save({ tier: "opus", strength: "high", go: "claude-haiku-5-5" })).json()) as any
-    expect(result.tiers.opus.high.go).toEqual({ id: "claude-haiku-5-5", effort: "max" })
+    const result = (await (await save({ tier: "opus", strength: "high", opencode: "claude-haiku-5-5" })).json()) as any
+    expect(result.tiers.opus.high.opencode).toEqual({ id: "claude-haiku-5-5", effort: "max" })
   })
 
   test("renames a tier's label and rejects a label that would collide", async () => {
@@ -389,7 +389,7 @@ describe("gateway routes", () => {
 
   test("routes short protocol paths to the proxy with the rewritten target", async () => {
     const { store } = tempStore()
-    store.addKey({ label: "Go #1", key: "oc_sk_proxy" })
+    store.addKey({ label: "OpenCode #1", key: "oc_sk_proxy" })
     const seen: Array<{ path: string; search: string }> = []
     const { gateway } = await start(store, false, async (_request, target) => {
       seen.push(target)
@@ -411,7 +411,7 @@ describe("gateway routes", () => {
 
   test("keeps a proxied response alive beyond Bun's default idle timeout", async () => {
     const { store } = tempStore()
-    store.addKey({ label: "Go #1", key: "oc_sk_slow" })
+    store.addKey({ label: "OpenCode #1", key: "oc_sk_slow" })
     const { gateway } = await start(store, false, async () => {
       const encoder = new TextEncoder()
       return new Response(

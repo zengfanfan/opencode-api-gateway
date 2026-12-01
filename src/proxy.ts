@@ -15,10 +15,10 @@ import {
   statusAction,
 } from "./protocols"
 import type { Route, ProxyTarget } from "./routing"
-import { ccLocalID, type CcModel } from "./catalog"
-import type { GoModel } from "./go-catalog"
+import { commandcodeLocalID, type CommandcodeModel } from "./catalog"
+import type { OpencodeModel } from "./opencode-catalog"
 import { routeFor } from "./routing"
-import { resolveCcTarget } from "./cc-target"
+import { resolveCcTarget } from "./commandcode-target"
 import { buildUpstreamRequest, readLimited, responseHeaders } from "./upstream"
 import { encodeError, jsonHeaders, readAllLimited, readRequestBody } from "./proxy-io"
 import { consumeSse } from "./proxy-stream"
@@ -42,9 +42,9 @@ export interface ProxyDeps {
   pools: Record<UpstreamID, Pool>
   config: Config
   pollers: Record<UpstreamID, UsagePoller>
-  ccModels: () => readonly CcModel[]
-  /** The Go model declarations. Absent, or empty, means no Go model can be routed. */
-  goCatalog?: () => readonly GoModel[]
+  commandcodeModels: () => readonly CommandcodeModel[]
+  /** The OpenCode model declarations. Absent, or empty, means no OpenCode model can be routed. */
+  opencodeCatalog?: () => readonly OpencodeModel[]
   fetcher?: ProxyFetcher
 }
 
@@ -82,9 +82,9 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
     const listed = modelListShape(target.path)
     if (listed && request.method === "GET") {
       const declarations = {
-        go: deps.goCatalog?.() ?? [],
-        cc: deps.ccModels?.() ?? [],
-        ready: (deps.goCatalog?.() ?? []).length > 0 || (deps.ccModels?.() ?? []).length > 0,
+        opencode: deps.opencodeCatalog?.() ?? [],
+        commandcode: deps.commandcodeModels?.() ?? [],
+        ready: (deps.opencodeCatalog?.() ?? []).length > 0 || (deps.commandcodeModels?.() ?? []).length > 0,
       }
       const ids = usableTiers(deps.store.tiers, declarations, TIER_IDS)
       const body = modelListResponse({ shape: listed.shape, id: listed.id, ids }, deps.store.tierLabels)
@@ -162,11 +162,11 @@ export function createProxy(deps: ProxyDeps): ProxyHandler {
     let body = original
     let upstreamRoute = route
     let shape: ResponseShape | undefined
-    if (route.upstream === "cc") {
-      const upstream = resolveCcModel(requested, deps.ccModels?.() ?? [])
+    if (route.upstream === "commandcode") {
+      const upstream = resolveCcModel(requested, deps.commandcodeModels?.() ?? [])
       if (!upstream) {
         return jsonResponse(
-          { error: { type: "UnknownModel", message: "Unknown Command Code model; refresh the gateway page" } },
+          { error: { type: "UnknownModel", message: "Unknown CommandCode model; refresh the gateway page" } },
           400,
         )
       }
@@ -331,8 +331,8 @@ interface RaceInput {
       clientSignal?.removeEventListener("abort", onClientAbort)
       input.pool.markSuccess(result.key.id, input.modelID)
       input.pool.bind(sessionOf(input.request), result.key.id)
-      if (input.route.upstream === "go") input.deps.pollers.go.scheduleRefresh(result.key.id)
-      else input.deps.pollers.cc.scheduleRefresh(result.key.id)
+      if (input.route.upstream === "opencode") input.deps.pollers.opencode.scheduleRefresh(result.key.id)
+      else input.deps.pollers.commandcode.scheduleRefresh(result.key.id)
       return result.response
     }
     if (result.kind === "terminal") {
@@ -377,7 +377,7 @@ async function runCandidate(input: RaceInput, key: KeyState, controller: AbortCo
   armReasoning()
   try {
     let response = await fetchUpstream(input, key, false, controller.signal, fetcher)
-    if (input.route.upstream === "go" && (response.status === 401 || response.status === 403) && key.workspaceID) {
+    if (input.route.upstream === "opencode" && (response.status === 401 || response.status === 403) && key.workspaceID) {
       await response.body?.cancel().catch(() => undefined)
       response = await fetchUpstream(input, key, true, controller.signal, fetcher)
     }
@@ -570,8 +570,8 @@ function bodyRecord(text: string): Record<string, unknown> | undefined {
   }
 }
 
-function resolveCcModel(modelID: string, catalog: readonly CcModel[]): CcModel | undefined {
-  return catalog.find((model) => ccLocalID(model.id) === modelID) ?? catalog.find((model) => model.id === modelID)
+function resolveCcModel(modelID: string, catalog: readonly CommandcodeModel[]): CommandcodeModel | undefined {
+  return catalog.find((model) => commandcodeLocalID(model.id) === modelID) ?? catalog.find((model) => model.id === modelID)
 }
 
 function scanJsonError(bytes: Uint8Array): { status?: number; message?: string } | undefined {  if (bytes.byteLength === 0) return undefined

@@ -130,13 +130,13 @@ describe("paths", () => {
 
   test("maps short protocol paths onto the gateway prefix", () => {
     expect(routeFor("/v1/chat/completions", "?a=1")).toEqual({
-      upstream: "go",
+      upstream: "opencode",
       protocol: "openai",
       path: "/inference/go/openai/v1/chat/completions",
       search: "?a=1",
     })
     expect(routeFor("/anthropic/v1/messages", "")).toEqual({
-      upstream: "go",
+      upstream: "opencode",
       protocol: "anthropic",
       path: "/inference/go/anthropic/v1/messages",
       search: "",
@@ -144,44 +144,44 @@ describe("paths", () => {
     // Gemini is no longer a public entry: the prefix is only reachable as an internal path.
     expect(routeFor("/google/v1beta/models", "")).toBeUndefined()
     expect(routeFor("/inference/go/v1/models", "")).toEqual({
-      upstream: "go",
+      upstream: "opencode",
       protocol: "openai",
       path: "/inference/go/openai/v1/models",
       search: "",
     })
   })
 
-  test("maps Command Code paths without a wildcard", () => {
-    expect(routeFor("/inference/cc/openai/v1/chat/completions", "?x=1")).toEqual({
-      upstream: "cc",
+  test("maps CommandCode paths without a wildcard", () => {
+    expect(routeFor("/inference/commandcode/openai/v1/chat/completions", "?x=1")).toEqual({
+      upstream: "commandcode",
       protocol: "openai",
       path: "/provider/v1/chat/completions",
       search: "?x=1",
     })
-    expect(routeFor("/inference/cc/anthropic/v1/messages", "")).toEqual({
-      upstream: "cc",
+    expect(routeFor("/inference/commandcode/anthropic/v1/messages", "")).toEqual({
+      upstream: "commandcode",
       protocol: "anthropic",
       path: "/provider/v1/messages",
       search: "",
     })
-    expect(routeFor("/inference/cc/openai/v1/models", "")).toEqual({
-      upstream: "cc",
+    expect(routeFor("/inference/commandcode/openai/v1/models", "")).toEqual({
+      upstream: "commandcode",
       protocol: "openai",
       path: "/provider/v1/models",
       search: "",
     })
-    expect(routeFor("/inference/cc/anthropic/v1/models", "")).toEqual({
-      upstream: "cc",
+    expect(routeFor("/inference/commandcode/anthropic/v1/models", "")).toEqual({
+      upstream: "commandcode",
       protocol: "anthropic",
       path: "/provider/v1/models",
       search: "",
     })
     for (const path of [
-      "/inference/cc/openai/v1/anything",
-      "/inference/cc/openai/v1/chat/completions/extra",
-      "/inference/cc/anthropic/v1/chat/completions",
-      "/inference/cc/openai/v1",
-      "/inference/cc/google/v1beta/models",
+      "/inference/commandcode/openai/v1/anything",
+      "/inference/commandcode/openai/v1/chat/completions/extra",
+      "/inference/commandcode/anthropic/v1/chat/completions",
+      "/inference/commandcode/openai/v1",
+      "/inference/commandcode/google/v1beta/models",
     ]) {
       expect(routeFor(path, "")).toBeUndefined()
     }
@@ -190,12 +190,12 @@ describe("paths", () => {
   test("detects only allowlisted proxy paths", () => {
     expect(isProxyPath("/v1/models")).toBe(true)
     expect(isProxyPath("/inference/go/google/v1beta/models")).toBe(true)
-    expect(isProxyPath("/inference/cc/openai/v1/chat/completions")).toBe(true)
-    expect(isProxyPath("/inference/cc/openai/v1/nope")).toBe(false)
+    expect(isProxyPath("/inference/commandcode/openai/v1/chat/completions")).toBe(true)
+    expect(isProxyPath("/inference/commandcode/openai/v1/nope")).toBe(false)
     expect(isProxyPath("/inference/go/unknown/v1/models")).toBe(false)
     expect(isProxyPath("/admin/config")).toBe(false)
     expect(protocolFor("/admin/config")).toBe("unknown")
-    expect(protocolFor("/inference/cc/anthropic/v1/messages")).toBe("anthropic")
+    expect(protocolFor("/inference/commandcode/anthropic/v1/messages")).toBe("anthropic")
   })
 })
 

@@ -4,12 +4,12 @@ import type { Meter, Usage } from "./pool"
 import { readLimited } from "./upstream"
 import { UsageError, type Fetcher } from "./usage"
 
-export const CC_USAGE_TIMEOUT_MS = 10_000
-export const CC_USAGE_MAX_BYTES = 1024 * 1024
+export const COMMANDCODE_USAGE_TIMEOUT_MS = 10_000
+export const COMMANDCODE_USAGE_MAX_BYTES = 1024 * 1024
 /** An account does not change owner; one whoami per key per hour is enough. */
-export const CC_ORG_TTL_MS = 60 * 60 * 1000
+export const COMMANDCODE_ORG_TTL_MS = 60 * 60 * 1000
 /** Back off this key for 10 minutes after a failed usage fetch, so a changed route cannot spam. */
-export const CC_USAGE_BACKOFF_MS = 10 * 60 * 1000
+export const COMMANDCODE_USAGE_BACKOFF_MS = 10 * 60 * 1000
 
 // These are the routes the official CLI uses for its own `/usage` screen. They are not in the
 // public docs, so every failure is reported as "usage unknown" and never changes key eligibility.
@@ -18,7 +18,7 @@ const CREDITS_PATH = "/alpha/billing/credits"
 const SUBSCRIPTIONS_PATH = "/alpha/billing/subscriptions"
 const SUMMARY_PATH = "/alpha/usage/summary"
 
-export interface CcUsage {
+export interface CommandcodeUsage {
   usage: Usage
   /** Plan name and remaining credits, for the page. */
   note: string | null
@@ -51,17 +51,17 @@ interface Failure {
 
 interface Snapshot {
   at: number
-  value: CcUsage
+  value: CommandcodeUsage
 }
 
 /**
- * Reads the account usage behind a Command Code key.
+ * Reads the account usage behind a CommandCode key.
  *
  * The same key authenticates the CLI and the API, so a key added to this gateway can read the
  * account's real 5-hour, weekly and monthly figures. One reader per pool keeps an account-wide
  * memo: N keys of the same account produce one set of requests, not N.
  */
-export class CcUsageReader {
+export class CommandcodeUsageReader {
   private readonly fetcher: Fetcher
   private readonly clock: Clock
   private readonly orgs = new Map<string, OrgCache>()
@@ -96,7 +96,7 @@ export class CcUsageReader {
    * Account windows are shared by every key of the same account, so a snapshot is reused for
    * the rest of the polling cycle instead of repeating the same requests per key.
    */
-  async read(keyID: string, key: string, signal?: AbortSignal): Promise<CcUsage> {
+  async read(keyID: string, key: string, signal?: AbortSignal): Promise<CommandcodeUsage> {
     const orgID = await this.orgID(keyID, key, signal)
     const scope = orgID ?? `key:${keyID}`
     const cached = this.snapshots.get(scope)
@@ -108,13 +108,13 @@ export class CcUsageReader {
   }
 
   fail(keyID: string): void {
-    this.failures.set(keyID, { retryAt: this.clock.now() + CC_USAGE_BACKOFF_MS })
+    this.failures.set(keyID, { retryAt: this.clock.now() + COMMANDCODE_USAGE_BACKOFF_MS })
   }
 
   private async orgID(keyID: string, key: string, signal?: AbortSignal): Promise<string | null> {
     const now = this.clock.now()
     const cached = this.orgs.get(keyID)
-    if (cached && now - cached.at < CC_ORG_TTL_MS) return cached.orgID
+    if (cached && now - cached.at < COMMANDCODE_ORG_TTL_MS) return cached.orgID
     const orgID = await fetchOrgID(key, this.fetcher, this.clock, signal).catch(() => null)
     this.orgs.set(keyID, { at: now, orgID })
     return orgID
@@ -135,7 +135,7 @@ export async function fetchCcUsage(
   key: string,
   fetcher: Fetcher = fetch,
   options: { orgID?: string | null; clock?: Clock; signal?: AbortSignal } = {},
-): Promise<CcUsage> {
+): Promise<CommandcodeUsage> {
   const clock = options.clock ?? systemClock
   const orgID = options.orgID ?? (await fetchOrgID(key, fetcher, clock, options.signal))
   const [credits, subscription] = await Promise.all([
@@ -223,11 +223,11 @@ async function request(
   external?: AbortSignal,
 ): Promise<unknown> {
   const controller = new AbortController()
-  const timeout = clock.setTimeout(() => controller.abort(), CC_USAGE_TIMEOUT_MS)
+  const timeout = clock.setTimeout(() => controller.abort(), COMMANDCODE_USAGE_TIMEOUT_MS)
   const abort = () => controller.abort()
   external?.addEventListener("abort", abort, { once: true })
   try {
-    const response = await fetcher(new URL(path, upstreamOrigin("cc")).toString(), {
+    const response = await fetcher(new URL(path, upstreamOrigin("commandcode")).toString(), {
       method: "GET",
       headers: { authorization: `Bearer ${key}`, accept: "application/json" },
       redirect: "manual",
@@ -239,8 +239,8 @@ async function request(
     if (!response.ok) {
       throw new UsageError("http", `usage request failed with status ${response.status}`, response.status)
     }
-    const bytes = await readLimited(response, CC_USAGE_MAX_BYTES)
-    if (bytes.byteLength >= CC_USAGE_MAX_BYTES) throw new UsageError("parse", "usage response exceeds 1 MiB")
+    const bytes = await readLimited(response, COMMANDCODE_USAGE_MAX_BYTES)
+    if (bytes.byteLength >= COMMANDCODE_USAGE_MAX_BYTES) throw new UsageError("parse", "usage response exceeds 1 MiB")
     try {
       return JSON.parse(new TextDecoder().decode(bytes))
     } catch {

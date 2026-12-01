@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
-import { fetchGoCatalog, GoCatalog } from "../src/go-catalog"
-import { goProtocolFor } from "../src/tier-route"
+import { fetchGoCatalog, OpencodeCatalog } from "../src/opencode-catalog"
+import { opencodeProtocolFor } from "../src/tier-route"
 
-/** A models page in the shape Go really returns: `api` is an object keyed by API name. */
+/** A models page in the shape OpenCode really returns: `api` is an object keyed by API name. */
 function page(models: Array<{ id: string; api?: Record<string, unknown> }>) {
   return Response.json({
     object: "list",
@@ -10,7 +10,7 @@ function page(models: Array<{ id: string; api?: Record<string, unknown> }>) {
   })
 }
 
-describe("the Go model catalog", () => {
+describe("the OpenCode model catalog", () => {
   test("reads the declared API names off each model", async () => {
     const models = await fetchGoCatalog(
       async () =>
@@ -33,7 +33,7 @@ describe("the Go model catalog", () => {
     expect(models).toEqual([{ id: "silent-model", name: "silent-model", apis: [] }])
   })
 
-  test("sends the key, because the Go list is not public", async () => {
+  test("sends the key, because the OpenCode list is not public", async () => {
     let seen: string | undefined
     await fetchGoCatalog(async (_input, init) => {
       seen = new Headers(init?.headers).get("authorization") ?? undefined
@@ -44,7 +44,7 @@ describe("the Go model catalog", () => {
 
   test("a failed fetch keeps the previous answer instead of emptying the list", async () => {
     let fail = false
-    const catalog = new GoCatalog({
+    const catalog = new OpencodeCatalog({
       key: () => "oc_sk_test",
       fetcher: async () => {
         if (fail) return new Response("nope", { status: 500 })
@@ -63,7 +63,7 @@ describe("the Go model catalog", () => {
 
   test("without a key it never asks, and reports itself stale", async () => {
     let calls = 0
-    const catalog = new GoCatalog({
+    const catalog = new OpencodeCatalog({
       key: () => undefined,
       fetcher: async () => {
         calls++
@@ -80,22 +80,22 @@ describe("the Go model catalog", () => {
 
 describe("the protocol a declaration implies", () => {
   test("maps each declared API onto the shape the gateway sends", () => {
-    expect(goProtocolFor(["chat-completions"])).toBe("openai")
-    expect(goProtocolFor(["messages"])).toBe("anthropic")
-    expect(goProtocolFor(["generate-content"])).toBe("google")
+    expect(opencodeProtocolFor(["chat-completions"])).toBe("openai")
+    expect(opencodeProtocolFor(["messages"])).toBe("anthropic")
+    expect(opencodeProtocolFor(["generate-content"])).toBe("google")
   })
 
   test("declaring several always resolves to the same one", () => {
     // The order in the JSON must not decide the endpoint: a request has to be reproducible.
-    expect(goProtocolFor(["generate-content", "interactions"])).toBe("google")
-    expect(goProtocolFor(["interactions", "generate-content"])).toBe("google")
-    expect(goProtocolFor(["messages", "chat-completions"])).toBe("anthropic")
-    expect(goProtocolFor(["chat-completions", "messages"])).toBe("anthropic")
+    expect(opencodeProtocolFor(["generate-content", "interactions"])).toBe("google")
+    expect(opencodeProtocolFor(["interactions", "generate-content"])).toBe("google")
+    expect(opencodeProtocolFor(["messages", "chat-completions"])).toBe("anthropic")
+    expect(opencodeProtocolFor(["chat-completions", "messages"])).toBe("anthropic")
   })
 
   test("declaring nothing usable means the model cannot be called", () => {
-    expect(goProtocolFor([])).toBeUndefined()
-    expect(goProtocolFor(["interactions"])).toBeUndefined()
-    expect(goProtocolFor(["something-new"])).toBeUndefined()
+    expect(opencodeProtocolFor([])).toBeUndefined()
+    expect(opencodeProtocolFor(["interactions"])).toBeUndefined()
+    expect(opencodeProtocolFor(["something-new"])).toBeUndefined()
   })
 })

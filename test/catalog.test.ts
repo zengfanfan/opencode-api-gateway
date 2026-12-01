@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { CcCatalog, fetchCatalog, type CcModel } from "../src/catalog"
+import { CommandcodeCatalog, fetchCatalog, type CommandcodeModel } from "../src/catalog"
 import type { Clock, TimerHandle } from "../src/clock"
 
 class FakeClock implements Clock {
@@ -94,8 +94,8 @@ describe("fetchCatalog", () => {
   })
 })
 
-describe("CcCatalog", () => {
-  function fixed(models: readonly CcModel[]): () => Response {
+describe("CommandcodeCatalog", () => {
+  function fixed(models: readonly CommandcodeModel[]): () => Response {
     return () =>
       Response.json({
         object: "list",
@@ -114,7 +114,7 @@ describe("CcCatalog", () => {
     let calls = 0
     let fail = false
     let notified = 0
-    const catalog = new CcCatalog({
+    const catalog = new CommandcodeCatalog({
       clock,
       notify: () => notified++,
       fetcher: async () => {
@@ -144,7 +144,7 @@ describe("CcCatalog", () => {
   test("stop aborts an in-flight refresh without notifying", async () => {
     let aborted = false
     let notified = 0
-    const catalog = new CcCatalog({
+    const catalog = new CommandcodeCatalog({
       notify: () => notified++,
       fetcher: (_input, init) =>
         new Promise((_resolve, reject) => {

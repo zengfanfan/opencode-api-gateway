@@ -104,7 +104,7 @@ describe("storing a label", () => {
     store.setTierLabel("sonnet", "Mid")
     expect(store.tierLabels.sonnet).toBe("Mid")
     // Renaming is display only: the mapping must not move.
-    expect(store.tiers.sonnet.low.go.id).toBeTruthy()
+    expect(store.tiers.sonnet.low.opencode.id).toBeTruthy()
     store.dispose()
   })
 

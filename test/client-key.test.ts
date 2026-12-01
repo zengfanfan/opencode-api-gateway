@@ -64,17 +64,17 @@ describe("client key hook", () => {
     expect(google.request.headers.get("x-goog-api-key")).toBe(store.clientKey)
   })
 
-  test("injects Bearer for both Command Code protocol paths", () => {
+  test("injects Bearer for both CommandCode protocol paths", () => {
     const store = tempStore()
     const hook = createClientKeyHook(deps(store))
-    const openai = event("http://127.0.0.1:19891/inference/cc/openai/v1/chat/completions", {
+    const openai = event("http://127.0.0.1:19891/inference/commandcode/openai/v1/chat/completions", {
       authorization: "Bearer placeholder",
     })
     hook(openai)
     expect(openai.request.headers.get("authorization")).toBe(`Bearer ${store.clientKey}`)
     expect(openai.request.headers.get("x-goog-api-key")).toBeNull()
 
-    const anthropic = event("http://127.0.0.1:19891/inference/cc/anthropic/v1/messages", {
+    const anthropic = event("http://127.0.0.1:19891/inference/commandcode/anthropic/v1/messages", {
       "x-api-key": "old",
     })
     hook(anthropic)

@@ -29,7 +29,7 @@ describe("the OpenAI model list", () => {
   test("an id that is not a tier is not rendered", () => {
     // Rendering it would let an upstream model name reach a client that asked for a tier.
     expect(openAIModel("deepseek-v4.1-flash", ids, labels)).toBeUndefined()
-    expect(openAIModel("cc-deepseek-deepseek-v4.1-flash", ids, labels)).toBeUndefined()
+    expect(openAIModel("commandcode-deepseek-deepseek-v4.1-flash", ids, labels)).toBeUndefined()
   })
 })
 
@@ -55,12 +55,12 @@ describe("the Anthropic model list", () => {
 })
 
 describe("what a client must never see", () => {
-  test("no upstream model id or cc- prefix appears in either shape", () => {
+  test("no upstream model id or commandcode- prefix appears in either shape", () => {
     const openai = JSON.stringify(openAIModelList(ids, labels))
     const anthropic = JSON.stringify(anthropicModelList(ids, labels))
     for (const body of [openai, anthropic]) {
       expect(body).not.toContain("deepseek")
-      expect(body).not.toContain("cc-")
+      expect(body).not.toContain("commandcode-")
       expect(body).not.toContain("claude")
     }
   })

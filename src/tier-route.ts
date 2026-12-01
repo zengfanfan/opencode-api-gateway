@@ -1,5 +1,5 @@
 import type { ProxyTarget, Route } from "./routing"
-import { ccEndpointFor, ccProtocolFor, routeFor } from "./routing"
+import { commandcodeEndpointFor, commandcodeProtocolFor, routeFor } from "./routing"
 import type { ProxyDeps } from "./proxy"
 import { isRecord, retryAfterSeconds } from "./protocols"
 import { jsonResponse } from "./security"
@@ -30,10 +30,10 @@ export interface TierRouteDeps {
   race(input: {
     request: Request
     route: Route
-    upstream: "go" | "cc"
+    upstream: "opencode" | "commandcode"
     modelID: string
     body: Uint8Array
-    keys: ReturnType<ProxyDeps["pools"]["go"]["candidates"]>
+    keys: ReturnType<ProxyDeps["pools"]["opencode"]["candidates"]>
     /** Set when the mapped upstream model speaks a different shape than the client called. */
     shape?: ResponseShape
   }): Promise<Response>
@@ -67,7 +67,7 @@ export function parseTierModel(value: string, body?: unknown): TierRequest | und
 }
 
 /**
- * A tier resolves to its OpenCode Go model first and falls back to the mapped Command Code model
+ * A tier resolves to its OpenCode model first and falls back to the mapped CommandCode model
  * only when that pool has no usable key. The client keeps calling whatever URL it likes; the body
  * is translated into the shape the mapped model actually accepts, so a cell works on every base.
  */
@@ -114,7 +114,7 @@ export async function routeTier(
     return jsonResponse({ error: { type: "UnsupportedModel", message: "This model cannot be used on this endpoint" } }, 400)
   }
   const clientProtocol = clientRoute.protocol as ChatProtocol
-  const catalog = context.deps.ccModels()
+  const catalog = context.deps.commandcodeModels()
   const sessionKey = context.sessionKey(request)
   let lastLimited: number | undefined
   let lastUnsupported: string | undefined
@@ -130,16 +130,16 @@ export async function routeTier(
     if (!mapped) continue
     const upstreamModel = mapped.id!
     // The mapped model's own declaration decides the upstream endpoint; the client's URL only
-    // decides the shape it speaks back. For Go there is no other source for that declaration than
+    // decides the shape it speaks back. For OpenCode there is no other source for that declaration than
     // the catalog, so a model with no usable declaration is skipped rather than guessed at.
     let upstreamProtocol: ChatProtocol
-    if (upstream === "cc") {
+    if (upstream === "commandcode") {
       const entry = catalog.find((model) => model.id === upstreamModel)
       if (!entry) {
-        // The catalog refresh may not have landed yet; never send an id Command Code cannot know.
+        // The catalog refresh may not have landed yet; never send an id CommandCode cannot know.
         continue
       }
-      const required = ccProtocolFor(entry.endpoints)
+      const required = commandcodeProtocolFor(entry.endpoints)
       if (!required) {
         lastUnsupported = `${upstreamModel} cannot be called by this gateway`
         declaredOut++
@@ -147,14 +147,14 @@ export async function routeTier(
       }
       upstreamProtocol = required
     } else {
-      const entry = context.deps.goCatalog?.().find((model) => model.id === upstreamModel)
+      const entry = context.deps.opencodeCatalog?.().find((model) => model.id === upstreamModel)
       if (!entry) {
         // The declaration is the only source for the endpoint, but a catalog that has not
-        // fetched yet or failed to fetch is not a reason to stop serving Go. Falling back to the
+        // fetched yet or failed to fetch is not a reason to stop serving OpenCode. Falling back to the
         // caller's shape is what this gateway did before declarations existed, and it keeps a
         // transient catalog failure from taking the whole upstream out. This is NOT capability
         // probing: once the catalog is there, the declaration decides.
-        const catalogReady = (context.deps.goCatalog?.().length ?? 0) > 0
+        const catalogReady = (context.deps.opencodeCatalog?.().length ?? 0) > 0
         if (catalogReady) {
           lastUnsupported = `${upstreamModel} has no API declaration`
           declaredOut++
@@ -162,7 +162,7 @@ export async function routeTier(
         }
         upstreamProtocol = clientProtocol
       } else {
-        const required = goProtocolFor(entry.apis)
+        const required = opencodeProtocolFor(entry.apis)
         if (!required) {
           lastUnsupported = `${upstreamModel} declares no usable API`
           declaredOut++
@@ -206,7 +206,7 @@ export async function routeTier(
       // the same shape. Handing `undefined` here skipped the response-side normalizer entirely.
       shape,
     })
-    // 429/503 means this whole pool is out, so the mapped Command Code cell is the only chance
+    // 429/503 means this whole pool is out, so the mapped CommandCode cell is the only chance
     // left. Keep the upstream retry hint: if the fallback has no key either, the caller still needs
     // a retry-after to back off with, and losing it turns a 429 into a 503 it will retry at once.
     if (response.ok || (response.status !== 429 && response.status !== 503)) return response
@@ -258,33 +258,33 @@ export function unsupportedAction(path: string): string | undefined {
 }
 
 /**
- * The protocol a Go model must be called with, from its declared API names. Ordered so a model
+ * The protocol a OpenCode model must be called with, from its declared API names. Ordered so a model
  * that declares several always resolves to the same one: a request must not pick a different
  * endpoint depending on which one happened to be listed first.
  */
-export function goProtocolFor(apis: readonly string[]): ChatProtocol | undefined {
+export function opencodeProtocolFor(apis: readonly string[]): ChatProtocol | undefined {
   if (apis.includes("messages")) return "anthropic"
   if (apis.includes("chat-completions")) return "openai"
   if (apis.includes("generate-content")) return "google"
   return undefined
 }
 
-/** Whether a Go model declares any API this gateway can speak. */
-export function goCallable(apis: readonly string[]): boolean {
-  return goProtocolFor(apis) !== undefined
+/** Whether a OpenCode model declares any API this gateway can speak. */
+export function opencodeCallable(apis: readonly string[]): boolean {
+  return opencodeProtocolFor(apis) !== undefined
 }
 
 /** The upstream endpoint for one shape, resolved without consulting the client's own URL. */
-function upstreamRoute(upstream: "go" | "cc", protocol: ChatProtocol, model: string): Route | undefined {
-  if (upstream === "cc") {
-    const path = ccEndpointFor(protocol)
-    return path ? { upstream: "cc", protocol, path, search: "" } : undefined
+function upstreamRoute(upstream: "opencode" | "commandcode", protocol: ChatProtocol, model: string): Route | undefined {
+  if (upstream === "commandcode") {
+    const path = commandcodeEndpointFor(protocol)
+    return path ? { upstream: "commandcode", protocol, path, search: "" } : undefined
   }
-  const base = GO_BASES[protocol]
-  return { upstream: "go", protocol, path: base + (protocol === "google" ? `/models/${model}:generateContent` : ""), search: "" }
+  const base = OPENCODE_BASES[protocol]
+  return { upstream: "opencode", protocol, path: base + (protocol === "google" ? `/models/${model}:generateContent` : ""), search: "" }
 }
 
-const GO_BASES: Record<ChatProtocol, string> = {
+const OPENCODE_BASES: Record<ChatProtocol, string> = {
   openai: "/inference/go/openai/v1/chat/completions",
   anthropic: "/inference/go/anthropic/v1/messages",
   google: "/inference/go/google/v1beta",
@@ -324,7 +324,7 @@ function applyEffort(value: Record<string, unknown>, effort: string | null, prot
   }
   if (protocol === "anthropic") {
     // `enabled` with a token budget is the legacy Claude shape: Claude 5 rejects it outright
-    // ("thinking.type.enabled is not supported for this model" on both Go and Command Code).
+    // ("thinking.type.enabled is not supported for this model" on both OpenCode and CommandCode).
     value.thinking = { type: "adaptive" }
     value.output_config = { effort: anthropicEffort(effort) }
     return

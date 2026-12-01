@@ -5,7 +5,7 @@ import type { StoredKey } from "../src/store-file"
 
 const config = parseOptions({}, process.cwd())
 
-function key(upstream: "go" | "cc", value: string): StoredKey {
+function key(upstream: "opencode" | "commandcode", value: string): StoredKey {
   return { id: "k1", label: "one", key: value, upstream, createdAt: 0 }
 }
 
@@ -20,18 +20,18 @@ function usage(percent: number) {
 describe("informational usage", () => {
   test("does not clear a real rate-limit cooldown", () => {
     const pool = new Pool(config)
-    pool.sync([key("cc", "cmd_one")])
+    pool.sync([key("commandcode", "cmd_one")])
     pool.markRateLimited("k1", 60)
     expect(pool.list()[0]!.lastStatus).toBe("limited")
 
-    pool.setUsage("k1", usage(1), "Go plan · $10.00 credits left", false)
+    pool.setUsage("k1", usage(1), "OpenCode plan · $10.00 credits left", false)
     expect(pool.list()[0]!.lastStatus).toBe("limited")
     expect(pool.select("model-a").kind).toBe("limited")
   })
 
   test("does not clear an invalid key", () => {
     const pool = new Pool(config)
-    pool.sync([key("cc", "cmd_one")])
+    pool.sync([key("commandcode", "cmd_one")])
     pool.markInvalid("k1", 60)
 
     pool.setUsage("k1", usage(1), undefined, false)
@@ -41,7 +41,7 @@ describe("informational usage", () => {
 
   test("authoritative usage still clears cooldowns", () => {
     const pool = new Pool(config)
-    pool.sync([key("go", "oc_sk_one")])
+    pool.sync([key("opencode", "oc_sk_one")])
     pool.markRateLimited("k1", 60)
 
     pool.setUsage("k1", usage(5), undefined, true)
@@ -51,7 +51,7 @@ describe("informational usage", () => {
 
   test("a missing window is omitted, not shown as zero", () => {
     const pool = new Pool(config)
-    pool.sync([key("cc", "cmd_one")])
+    pool.sync([key("commandcode", "cmd_one")])
     pool.setUsage("k1", { rolling: null, weekly: null, monthly: null }, undefined, false)
 
     const aggregate = pool.aggregate()

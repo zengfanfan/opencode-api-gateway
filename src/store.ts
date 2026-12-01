@@ -178,7 +178,7 @@ export class Store {
 
   setTier(tier: TierID, strength: StrengthID, slot: TierSlot): void {
     this.mutate((data) => {
-      data.tiers[tier][strength] = { go: { ...slot.go }, cc: { ...slot.cc } }
+      data.tiers[tier][strength] = { opencode: { ...slot.opencode }, commandcode: { ...slot.commandcode } }
     })
   }
 
@@ -229,16 +229,16 @@ export class Store {
 
   addKey(input: KeyInput, maxKeys = MAX_KEYS): StoredKey {
     const key = input.key.trim()
-    const upstream = input.upstream ?? "go"
+    const upstream = input.upstream ?? "opencode"
     if (!key) throw new KeyError("invalid", "key is required")
     if (key.length > MAX_KEY_LENGTH) throw new KeyError("invalid", `key must be at most ${MAX_KEY_LENGTH} characters`)
     const position = this.keysFor(upstream).length + 1
-    const label = input.label.trim() || `${upstream === "cc" ? "CommandCode" : "OpenCode"} #${position}`
+    const label = input.label.trim() || `${upstream === "commandcode" ? "CommandCode" : "OpenCode"} #${position}`
     if (label.length > MAX_LABEL_LENGTH) throw new KeyError("invalid", `label must be at most ${MAX_LABEL_LENGTH} characters`)
     if (input.workspaceID !== undefined && input.workspaceID.length > MAX_WORKSPACE_LENGTH) {
       throw new KeyError("invalid", `workspaceID must be at most ${MAX_WORKSPACE_LENGTH} characters`)
     }
-    const workspaceID = upstream === "go" ? input.workspaceID?.trim() || undefined : undefined
+    const workspaceID = upstream === "opencode" ? input.workspaceID?.trim() || undefined : undefined
     return this.mutate((data) => {
       const count = data.keys.filter((item) => item.upstream === upstream).length
       if (count >= MAX_KEYS_PER_UPSTREAM) {
@@ -291,7 +291,7 @@ export class Store {
         if (data.keys.some((item) => item.id !== id && item.key === secret)) throw new KeyError("duplicate", "key already exists")
         record.key = secret
       }
-      if (patch.workspaceID !== undefined && record.upstream === "go") {
+      if (patch.workspaceID !== undefined && record.upstream === "opencode") {
         const workspace = patch.workspaceID?.trim() || undefined
         if (workspace && workspace.length > MAX_WORKSPACE_LENGTH) throw new KeyError("invalid", `workspaceID must be at most ${MAX_WORKSPACE_LENGTH} characters`)
         if (workspace) record.workspaceID = workspace

@@ -162,8 +162,8 @@ async function prepare(scenario: Scenario, upstreamPort: number): Promise<Prepar
   mkdirSync(CACHE, { recursive: true })
   const store = new Store({ dataFile })
   assert.equal(store.open(), true)
-  store.addKey({ label: "Go #1", key: "oc_sk_test_a" })
-  store.addKey({ label: "Go #2", key: "oc_sk_test_b" })
+  store.addKey({ label: "OpenCode #1", key: "oc_sk_test_a" })
+  store.addKey({ label: "OpenCode #2", key: "oc_sk_test_b" })
   await store.dispose()
   const gatewayPort = freePort()
   writeFileSync(
@@ -173,8 +173,8 @@ async function prepare(scenario: Scenario, upstreamPort: number): Promise<Prepar
         $schema: "https://opencode.ai/config.json",
         plugins: [{ package: PACKAGE, options: { port: gatewayPort, dataFile } }],
         provider: {
-          "opencode-go": {
-            name: "Test Go",
+          "opencode-opencode": {
+            name: "Test OpenCode",
             package: "@opencode/ai/providers/openai-compatible",
             settings: { apiKey: "source", baseURL: "https://opencode.ai/inference/go/openai/v1" },
           },

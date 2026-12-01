@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { CcUsageReader, fetchCcUsage } from "../src/cc-usage"
+import { CommandcodeUsageReader, fetchCcUsage } from "../src/commandcode-usage"
 import type { Fetcher } from "../src/usage"
 
 const ORG = "org_123"
@@ -40,7 +40,7 @@ function makeFetcher(overrides: Record<string, () => Response> = {}): Fetcher {
   }
 }
 
-describe("Command Code usage", () => {
+describe("CommandCode usage", () => {
   test("maps the account windows into the shared usage shape", async () => {
     const result = await fetchCcUsage("cmd_key", makeFetcher())
     expect(result.orgID).toBe(ORG)
@@ -149,7 +149,7 @@ describe("Command Code usage", () => {
       calls++
       return makeFetcher()(input)
     }
-    const reader = new CcUsageReader(fetcher)
+    const reader = new CommandcodeUsageReader(fetcher)
     await reader.read("key_a", "cmd_a")
     const before = calls
     await reader.read("key_b", "cmd_b")
@@ -166,7 +166,7 @@ describe("Command Code usage", () => {
       setInterval: (() => 0) as unknown as typeof setInterval,
       clearInterval: () => undefined,
     }
-    const reader = new CcUsageReader(makeFetcher(), clock as never)
+    const reader = new CommandcodeUsageReader(makeFetcher(), clock as never)
     reader.fail("key_a")
     expect(reader.cooling("key_a")).toBe(true)
     now += 11 * 60 * 1000

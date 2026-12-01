@@ -13,7 +13,7 @@ const directories: string[] = []
 const stores: Store[] = []
 const pollers: UsagePoller[] = []
 
-const ccCatalog = [
+const commandcodeCatalog = [
   {
     id: "deepseek/deepseek-v4.1-flash",
     name: "DeepSeek V4.1 Flash",
@@ -27,21 +27,21 @@ const ccCatalog = [
 interface Setup {
   store: Store
   pool: Pool
-  ccPool: Pool
+  commandcodePool: Pool
   config: import("../src/config").Config
   poller: UsagePoller
-  ccPoller: UsagePoller
+  commandcodePoller: UsagePoller
 }
 
-function setup(keys = 2, options: Record<string, unknown> = {}, ccKeys = 0): Setup {
+function setup(keys = 2, options: Record<string, unknown> = {}, commandcodeKeys = 0): Setup {
   const directory = mkdtempSync(join(tmpdir(), "gateway-proxy-"))
   directories.push(directory)
   const store = new Store({ dataFile: join(directory, "api-gateway.json") })
   stores.push(store)
   expect(store.open()).toBe(true)
-  for (let index = 0; index < keys; index++) store.addKey({ label: `Go #${index + 1}`, key: `oc_sk_${index}` })
-  for (let index = 0; index < ccKeys; index++) {
-    store.addKey({ upstream: "cc", label: `CC #${index + 1}`, key: `cmd_sk_${index}` })
+  for (let index = 0; index < keys; index++) store.addKey({ label: `OpenCode #${index + 1}`, key: `oc_sk_${index}` })
+  for (let index = 0; index < commandcodeKeys; index++) {
+    store.addKey({ upstream: "commandcode", label: `CommandCode #${index + 1}`, key: `cmd_sk_${index}` })
   }
   const config = parseOptions(
     {
@@ -56,35 +56,35 @@ function setup(keys = 2, options: Record<string, unknown> = {}, ccKeys = 0): Set
     process.cwd(),
   )
   const pool = new Pool(config)
-  pool.sync(store.keysFor("go"))
-  const ccPool = new Pool(config)
-  ccPool.sync(store.keysFor("cc"))
+  pool.sync(store.keysFor("opencode"))
+  const commandcodePool = new Pool(config)
+  commandcodePool.sync(store.keysFor("commandcode"))
   const poller = new UsagePoller({
     store,
     pool,
     config,
     fetcher: async () => new Response("{}", { status: 200 }),
   })
-  const ccPoller = new UsagePoller({
+  const commandcodePoller = new UsagePoller({
     store,
-    pool: ccPool,
+    pool: commandcodePool,
     config,
-    upstream: "cc",
+    upstream: "commandcode",
     fetcher: async () => new Response("{}", { status: 200 }),
   })
   poller.stop()
-  ccPoller.stop()
-  pollers.push(poller, ccPoller)
-  return { store, pool, ccPool, config, poller, ccPoller }
+  commandcodePoller.stop()
+  pollers.push(poller, commandcodePoller)
+  return { store, pool, commandcodePool, config, poller, commandcodePoller }
 }
 
 function deps(setup: Setup, fetcher: ProxyFetcher): ProxyDeps {
   return {
     store: setup.store,
-    pools: { go: setup.pool, cc: setup.ccPool },
+    pools: { opencode: setup.pool, commandcode: setup.commandcodePool },
     config: setup.config,
-    pollers: { go: setup.poller, cc: setup.ccPoller },
-    ccModels: () => ccCatalog,
+    pollers: { opencode: setup.poller, commandcode: setup.commandcodePoller },
+    commandcodeModels: () => commandcodeCatalog,
     fetcher,
   }
 }
@@ -190,7 +190,7 @@ describe("proxy upstream isolation", () => {
       }),
     )
     const response = await proxy(
-      request(setupValue.store, { model: "cc-deepseek-deepseek-v4.1-flash", messages: [] }),
+      request(setupValue.store, { model: "commandcode-deepseek-deepseek-v4.1-flash", messages: [] }),
       { path: "/v1/chat/completions", search: "" },
     )
     expect(response.status).toBe(200)
@@ -198,7 +198,7 @@ describe("proxy upstream isolation", () => {
     expect(await seen[0]!.text()).toContain('"model":"deepseek/deepseek-v4.1-flash"')
   })
 
-  test("routes the unified Anthropic base to Command Code messages", async () => {
+  test("routes the unified Anthropic base to CommandCode messages", async () => {
     const setupValue = setup(1, {}, 1)
     const seen: Request[] = []
     const proxy = createProxy(
@@ -208,7 +208,7 @@ describe("proxy upstream isolation", () => {
       }),
     )
     const response = await proxy(
-      request(setupValue.store, { model: "cc-claude-haiku-5-5", max_tokens: 1, messages: [] }),
+      request(setupValue.store, { model: "commandcode-claude-haiku-5-5", max_tokens: 1, messages: [] }),
       { path: "/anthropic/v1/messages", search: "" },
     )
     expect(response.status).toBe(200)
@@ -217,7 +217,7 @@ describe("proxy upstream isolation", () => {
     expect(await seen[0]!.text()).toContain('"model":"claude-haiku-5-5"')
   })
 
-  test("routes Command Code chat to its origin with Bearer and no Go headers", async () => {
+  test("routes CommandCode chat to its origin with Bearer and no OpenCode headers", async () => {
     const setupValue = setup(0, {}, 1)
     const seen: Request[] = []
     const proxy = createProxy(
@@ -228,7 +228,7 @@ describe("proxy upstream isolation", () => {
     )
     const response = await proxy(
       request(setupValue.store, { model: "deepseek/deepseek-v4.1-flash", messages: [] }),
-      target("/inference/cc/openai/v1/chat/completions", "?key=leak&x=1"),
+      target("/inference/commandcode/openai/v1/chat/completions", "?key=leak&x=1"),
     )
     expect(response.status).toBe(200)
     expect(await response.text()).toContain("ok")
@@ -241,7 +241,7 @@ describe("proxy upstream isolation", () => {
     expect(await upstream.text()).toContain("deepseek/deepseek-v4.1-flash")
   })
 
-  test("uses Bearer for Command Code Anthropic messages", async () => {
+  test("uses Bearer for CommandCode Anthropic messages", async () => {
     const setupValue = setup(0, {}, 1)
     const seen: Request[] = []
     const proxy = createProxy(
@@ -256,7 +256,7 @@ describe("proxy upstream isolation", () => {
         { model: "claude-haiku-5-5", max_tokens: 1, messages: [] },
         { authorization: "", "x-api-key": setupValue.store.clientKey! },
       ),
-      target("/inference/cc/anthropic/v1/messages"),
+      target("/inference/commandcode/anthropic/v1/messages"),
     )
     expect(response.status).toBe(200)
     const upstream = seen[0]!
@@ -269,16 +269,16 @@ describe("proxy upstream isolation", () => {
   test("does not use the other pool when one upstream has no key", async () => {
     const setupValue = setup(0, {}, 1)
     const proxy = createProxy(deps(setupValue, async () => new Response("no", { status: 500 })))
-    const go = await proxy(request(setupValue.store), target())
-    expect(go.status).toBe(503)
-    expect(await go.text()).toContain("No usable opencode.ai key")
-    setupValue.ccPool.markRateLimited(setupValue.store.keysFor("cc")[0]!.id, 60)
-    const cc = await proxy(request(setupValue.store, { model: "deepseek/deepseek-v4.1-flash" }), target("/inference/cc/openai/v1/chat/completions"))
-    expect(cc.status).toBe(429)
-    expect(await cc.text()).toContain("All commandcode.ai keys")
+    const opencode = await proxy(request(setupValue.store), target())
+    expect(opencode.status).toBe(503)
+    expect(await opencode.text()).toContain("No usable opencode.ai key")
+    setupValue.commandcodePool.markRateLimited(setupValue.store.keysFor("commandcode")[0]!.id, 60)
+    const commandcode = await proxy(request(setupValue.store, { model: "deepseek/deepseek-v4.1-flash" }), target("/inference/commandcode/openai/v1/chat/completions"))
+    expect(commandcode.status).toBe(429)
+    expect(await commandcode.text()).toContain("All commandcode.ai keys")
   })
 
-  test("Go usage polling never sees a Command Code key", async () => {
+  test("OpenCode usage polling never sees a CommandCode key", async () => {
     const setupValue = setup(2, {}, 1)
     const seen: string[] = []
     const poller = new UsagePoller({
@@ -305,7 +305,7 @@ describe("proxy upstream isolation", () => {
     )
     const response = await proxy(
       request(setupValue.store, { model: "deepseek/deepseek-v4.1-flash" }),
-      target("/inference/cc/openai/v1/chat/completions"),
+      target("/inference/commandcode/openai/v1/chat/completions"),
     )
     expect(response.status).toBe(400)
     const text = await response.text()
@@ -378,7 +378,7 @@ describe("proxy failover", () => {  test("uses the real key, removes query crede
   test("retries a 401 with x-opencode-org-id when a workspace is configured", async () => {
     const setupValue = setup(1)
     setupValue.store.removeKey(setupValue.store.keys[0]!.id)
-    setupValue.store.addKey({ label: "Go #1", key: "oc_sk_workspace", workspaceID: "wrk_1" })
+    setupValue.store.addKey({ label: "OpenCode #1", key: "oc_sk_workspace", workspaceID: "wrk_1" })
     setupValue.pool.sync(setupValue.store.keys)
     const orgHeaders: Array<string | null> = []
     let calls = 0

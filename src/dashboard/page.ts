@@ -76,8 +76,8 @@ export const pageHtml = `<!doctype html>
         <ul id="keyList" class="keylist"></ul>
         <form id="addForm" class="addrow">
           <select id="platform" aria-label="Endpoint">
-            <option value="go">opencode.ai</option>
-            <option value="cc">commandcode.ai</option>
+            <option value="opencode">opencode.ai</option>
+            <option value="commandcode">commandcode.ai</option>
           </select>
           <input id="label" maxlength="80" placeholder="Label" aria-label="Label">
           <input id="workspace" maxlength="128" placeholder="Workspace ID (optional)" aria-label="Workspace ID">

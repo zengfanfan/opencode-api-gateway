@@ -1,27 +1,27 @@
 /**
- * Resolves a named Command Code model to the endpoint and body shape its catalog entry requires.
- * Command Code refuses a model on any endpoint but the ones it published for that model, so the
+ * Resolves a named CommandCode model to the endpoint and body shape its catalog entry requires.
+ * CommandCode refuses a model on any endpoint but the ones it published for that model, so the
  * client's chosen base cannot decide the shape on its own.
  */
 import type { ResponseShape } from "./translate-response"
-import type { CcModel } from "./catalog"
-import { ccEndpointFor, ccProtocolFor, type Route } from "./routing"
+import type { CommandcodeModel } from "./catalog"
+import { commandcodeEndpointFor, commandcodeProtocolFor, type Route } from "./routing"
 import { parseChatRequest, renderChatRequest, type ChatProtocol } from "./translate-chat"
 import { isRecord } from "./protocols"
 
-export type CcResolution =
+export type CommandcodeResolution =
   | { ok: true; route: Route; body: Uint8Array; shape?: ResponseShape }
   | { ok: false; type: string; message: string }
 
 export function resolveCcTarget(
   route: Route,
-  upstream: CcModel,
+  upstream: CommandcodeModel,
   text: string,
   original: Uint8Array,
-): CcResolution {
-  const required = ccProtocolFor(upstream.endpoints)
+): CommandcodeResolution {
+  const required = commandcodeProtocolFor(upstream.endpoints)
   if (!required) return { ok: false, type: "UnsupportedModel", message: `${upstream.id} cannot be called by this gateway` }
-  const path = ccEndpointFor(required)!
+  const path = commandcodeEndpointFor(required)!
   const clientProtocol = route.protocol as ChatProtocol
   if (required === clientProtocol) {
     return { ok: true, route: { ...route, protocol: required, path }, body: rewriteModel(text, upstream.id, original) }

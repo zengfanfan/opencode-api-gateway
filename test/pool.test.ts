@@ -56,9 +56,9 @@ function usage(rolling: number, weekly = 10, monthly = 20): Usage {
 function records(count: number) {
   return Array.from({ length: count }, (_, index) => ({
     id: `key_${index}`,
-    label: `Go #${index + 1}`,
+    label: `OpenCode #${index + 1}`,
     key: `oc_sk_${index}`,
-    upstream: "go" as const,
+    upstream: "opencode" as const,
     createdAt: 1,
   }))
 }
@@ -158,7 +158,7 @@ describe("pool aggregation", () => {
     expect(aggregate.monthly).toEqual({ percent: 22.5, remaining: 77.5 })
   })
 
-  test("limited counts as 100 and invalid/no-go are excluded", () => {
+  test("limited counts as 100 and invalid/unavailable are excluded", () => {
     const pool = new Pool(config(), clock)
     pool.sync(records(3))
     pool.setUsage("key_0", usage(40))

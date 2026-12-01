@@ -1,38 +1,30 @@
 # opencode-api-gateway
 
 Local OpenCode plugin that exposes one OpenAI/Anthropic/Google-compatible endpoint and pools
-multiple OpenCode Go and Command Code API keys behind it. Keys are entered only in the gateway
+multiple OpenCode and CommandCode API keys behind it. Keys are entered only in the gateway
 page; the plugin does not read `opencode-go`, Console, or OAuth credentials.
 
 - Default URL: `http://127.0.0.1:19891`
 - Management page: `http://127.0.0.1:19891/`
 - Data file: `~/.config/opencode/data/opencode-api-gateway/api-gateway.json`
-- Upstreams: OpenCode Go (`opencode.ai`) and Command Code (`api.commandcode.ai`)
+- Upstreams: OpenCode (`opencode.ai`) and CommandCode (`api.commandcode.ai`)
+
+## This copy is the running one
+
+`~/.config/opencode/plugins/opencode-api-gateway` is what OpenCode loads. It is the source of
+truth for behaviour: after editing anywhere else, copy `src/` here and restart the service, then
+confirm the gateway answers on the port before believing a change took effect.
+
+Do not push this plugin to a remote. Two tests import sibling packages from the development
+monorepo (`@opencode/plugin`, `../../../ai/src/...`) and cannot run from here; the monorepo copy
+is where the full suite runs. Keep development commits local.
+
 
 ## Install
 
-Clone the repository into your OpenCode plugin directory and point the config at it by absolute
-path. OpenCode is not bundled with this plugin and does not load it automatically. Dependencies
-are provided by the host runtime; do not copy `node_modules` into the plugin directory.
-
-```bash
-git clone https://github.com/zengfanfan/opencode-api-gateway ~/.config/opencode/plugins/opencode-api-gateway
-```
-
-```jsonc
-{
-  "plugins": [
-    {
-      // Absolute path to the cloned directory, or a path relative to the config file.
-      "package": "./plugins/opencode-api-gateway",
-      "options": { "enabled": true, "port": 19891 }
-    }
-  ]
-}
-```
-
-This package is not published to npm, so it cannot be installed by package name. OpenCode loads
-plugins from npm packages; this one runs from a local directory instead.
+Install this directory as an OpenCode plugin (Git URL or a local plugin copy). The package is
+not bundled with OpenCode and is not loaded automatically. Dependencies are provided by the
+host runtime; do not copy `node_modules` into the installed plugin.
 
 Optional plugin options:
 
@@ -61,7 +53,7 @@ Optional plugin options:
 
 Invalid values fall back to the defaults. `maxInflight` is clamped to 1..5; 20 keys with
 `maxInflight` 1 or 2 and a 90s reasoning budget fall back to 3 so every key can still be tried
-inside the 660s hard limit. The limit is per upstream: up to 20 Go keys and 20 Command Code keys.
+inside the 660s hard limit. The limit is per upstream: up to 20 OpenCode keys and 20 CommandCode keys.
 
 ## Use
 
@@ -69,14 +61,14 @@ inside the 660s hard limit. The limit is per upstream: up to 20 Go keys and 20 C
    page never asks you to group them, and the platform is an internal detail.
 2. Pick one of the three tiers in OpenCode: `opencode-api-gateway/opus`, `sonnet` or `haiku`.
    Each tier offers the strengths `low`, `medium` and `high`.
-3. Every cell picks the OpenCode Go model **and** the effort that model receives, plus the same
-   pair for Command Code. Models advertise different effort sets (`low/high/max`,
+3. Every cell picks the OpenCode model **and** the effort that model receives, plus the same
+   pair for CommandCode. Models advertise different effort sets (`low/high/max`,
    `low/medium/high`, only `high`, or none at all), so the effort is stored per cell and the page
-   only offers what the chosen model accepts. The gateway uses the Go model first and switches to
-   the Command Code model only when the Go pool has no usable key. Leave a model empty to disable
+   only offers what the chosen model accepts. The gateway uses the OpenCode model first and switches to
+   the CommandCode model only when the OpenCode pool has no usable key. Leave a model empty to disable
    that path; with both empty the tier is not offered.
 4. External clients can use the base URLs and client key shown on the page. The model name
-   decides the upstream, so Go and Command Code share one URL set:
+   decides the upstream, so OpenCode and CommandCode share one URL set:
    - OpenAI: `http://127.0.0.1:19891/v1`
    - Anthropic: `http://127.0.0.1:19891/anthropic/v1`
    - Gemini: `http://127.0.0.1:19891/google/v1beta`
@@ -89,38 +81,38 @@ the strength in `reasoning_effort`.
 
 Authentication accepts `Authorization: Bearer <clientKey>`, `x-api-key: <clientKey>`, or
 `x-goog-api-key: <clientKey>` depending on the protocol. The client key is not an upstream key
-and is never placed in provider settings. Command Code always receives `Authorization: Bearer`.
+and is never placed in provider settings. CommandCode always receives `Authorization: Bearer`.
 
 OpenCode sends `x-opencode-session` automatically. External clients should send a stable
-`x-opencode-session` (or `x-opencode-session-id`, which the gateway maps) to keep Go cache
-affinity. If both are missing the gateway generates a fresh id for Go requests;
-Command Code requests are never given this header.
+`x-opencode-session` (or `x-opencode-session-id`, which the gateway maps) to keep OpenCode cache
+affinity. If both are missing the gateway generates a fresh id for OpenCode requests;
+CommandCode requests are never given this header.
 
-Command Code models are discovered from the public
+CommandCode models are discovered from the public
 `https://api.commandcode.ai/provider/v1/models` list and cached for one hour. Models whose only
 supported endpoint is `/responses` are skipped.
 
 ## Behaviour and limits
 
 - **One key list, two internal pools.** The page shows one ordered list. Internally the keys are
-  still split by platform so a Go model only uses Go keys and a Command Code model only uses
-  Command Code keys. The tier mapping is what moves a request from one pool to the other, and only
-  when the Go pool has no usable key.
+  still split by platform so a OpenCode model only uses OpenCode keys and a CommandCode model only uses
+  CommandCode keys. The tier mapping is what moves a request from one pool to the other, and only
+  when the OpenCode pool has no usable key.
 - **Turning it off is a real kill switch.** Set `"enabled": false` in the plugin options (below)
   and restart nothing: the plugin starts no server, registers no model, and never contacts an
   upstream. Keys and the tier table stay on disk. This is the same option list every OpenCode
   plugin takes; there is no separate switch inside the gateway page, because that page only exists
   while the gateway is running.
-- **Quota is per account, not per key.** Go keys in the same workspace see the same quota, and
-  Command Code keys on the same account see the same 5-hour, weekly and monthly figures. Adding a
+- **Quota is per account, not per key.** OpenCode keys in the same workspace see the same quota, and
+  CommandCode keys on the same account see the same 5-hour, weekly and monthly figures. Adding a
   key of the same account does not add quota; the page shows each key with its account's numbers.
   The three headline bars average every key on both platforms, each window on its own, so a key
   with no data for a window is left out instead of counted as zero.
-- **Command Code usage comes from its own CLI routes.** The gateway reads the same `/alpha/*`
+- **CommandCode usage comes from its own CLI routes.** The gateway reads the same `/alpha/*`
   endpoints the official CLI uses for its `/usage` screen, authenticated by the key you add. Those
   routes are not in the public docs; if they change, the page says usage is unavailable instead of
   guessing, and key status still comes from real inference requests. A failed usage read never
-  disables a key. Command Code model costs are shown as 0 in OpenCode.
+  disables a key. CommandCode model costs are shown as 0 in OpenCode.
 - **Failover stops at the first visible content.** The gateway buffers reasoning/thinking and
   switches keys before visible text or a side-effect event. After content starts, it never retries
   or fabricates a continuation.

@@ -32,7 +32,7 @@ function model() {
   return {
     id: "m1",
     modelID: "m1",
-    providerID: "opencode-go",
+    providerID: "opencode-opencode",
     name: "m1",
     type: "chat",
     settings: { baseURL: "https://opencode.ai/inference/go/openai/v1" },
@@ -53,10 +53,10 @@ function fakeContext(directory = ""): {
   stats: { reloads: number }
 } {
   const providers = new Map<string, { info: any; models: Map<string, any> }>()
-  providers.set("opencode-go", {
+  providers.set("opencode-opencode", {
     info: {
-      id: "opencode-go",
-      name: "OpenCode Go",
+      id: "opencode-opencode",
+      name: "OpenCode",
       activation: "enabled",
       package: "@opencode/ai/providers/openai-compatible",
       settings: { baseURL: "https://opencode.ai/inference/go/openai/v1", apiKey: "source" },
@@ -225,7 +225,7 @@ describe("plugin lifecycle", () => {
     const added = await fetch(`http://127.0.0.1:${port}/admin/keys`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ upstream: "cc", label: "CC", key: "cmd_sk_test" }),
+      body: JSON.stringify({ upstream: "commandcode", label: "CommandCode", key: "cmd_sk_test" }),
     })
     expect(added.status).toBe(201)
     await Bun.sleep(200)

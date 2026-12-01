@@ -8,75 +8,75 @@ import { Pool } from "../src/pool"
 import { Store } from "../src/store"
 import { createProxy, type ProxyDeps, type ProxyFetcher } from "../src/proxy"
 import { parseTierModel } from "../src/tier-route"
-import type { GoModel } from "../src/go-catalog"
+import type { OpencodeModel } from "../src/opencode-catalog"
 
 const directories: string[] = []
 const stores: Store[] = []
 
-const ccCatalog = [
+const commandcodeCatalog = [
   { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", contextLength: 1, endpoints: ["/chat/completions"], created: 1 },
 ]
 
 /**
- * Go declarations for the tests. Every model is listed with the API it really declares; a test
+ * OpenCode declarations for the tests. Every model is listed with the API it really declares; a test
  * that needs a different one overrides this rather than relying on a coincidence.
  */
-const goCatalog: GoModel[] = [
+const opencodeCatalog: OpencodeModel[] = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", apis: ["chat-completions"] },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", apis: ["messages"] },
   { id: "gemini-4-argon", name: "Gemini 4 Argon", apis: ["generate-content", "interactions"] },
 ]
 
 /** The same cell, declared as a model that only answers on `/messages`. */
-const messagesOnly: GoModel[] = [
+const messagesOnly: OpencodeModel[] = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", apis: ["messages"] },
 ]
 
 /** The same cell, declared as a Gemini-only model. */
-const geminiOnly: GoModel[] = [
+const geminiOnly: OpencodeModel[] = [
   { id: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", apis: ["generate-content"] },
 ]
 
 interface Setup {
   store: Store
-  goPool: Pool
-  ccPool: Pool
+  opencodePool: Pool
+  commandcodePool: Pool
   config: ReturnType<typeof parseOptions>
 }
 
-function setup(goKeys = 1, ccKeys = 0): Setup {
+function setup(opencodeKeys = 1, commandcodeKeys = 0): Setup {
   const directory = mkdtempSync(join(tmpdir(), "gateway-tier-"))
   directories.push(directory)
   const store = new Store({ dataFile: join(directory, "api-gateway.json") })
   store.open()
   stores.push(store)
-  for (let index = 0; index < goKeys; index++) store.addKey({ label: `Go #${index + 1}`, key: `oc_sk_${index}` })
-  for (let index = 0; index < ccKeys; index++) store.addKey({ upstream: "cc", label: `CC #${index + 1}`, key: `cmd_sk_${index}` })
+  for (let index = 0; index < opencodeKeys; index++) store.addKey({ label: `OpenCode #${index + 1}`, key: `oc_sk_${index}` })
+  for (let index = 0; index < commandcodeKeys; index++) store.addKey({ upstream: "commandcode", label: `CommandCode #${index + 1}`, key: `cmd_sk_${index}` })
   const config = parseOptions({ hedgeDelayMs: 50, attemptTimeoutMs: 2000, globalDeadlineMs: 4000, maxInflight: 2 }, process.cwd())
-  const goPool = new Pool(config)
-  goPool.sync(store.keysFor("go"))
-  const ccPool = new Pool(config)
-  ccPool.sync(store.keysFor("cc"))
-  return { store, goPool, ccPool, config }
+  const opencodePool = new Pool(config)
+  opencodePool.sync(store.keysFor("opencode"))
+  const commandcodePool = new Pool(config)
+  commandcodePool.sync(store.keysFor("commandcode"))
+  return { store, opencodePool, commandcodePool, config }
 }
 
 /** Only the parts of the pollers the proxy touches; tier routing never polls. */
 const pollers = {
-  go: { scheduleRefresh: () => undefined },
-  cc: { scheduleRefresh: () => undefined },
+  opencode: { scheduleRefresh: () => undefined },
+  commandcode: { scheduleRefresh: () => undefined },
 } as unknown as ProxyDeps["pollers"]
 
-function deps(setupValue: Setup, fetcher: ProxyFetcher, goModels: readonly GoModel[] = goCatalog): ProxyDeps {
+function deps(setupValue: Setup, fetcher: ProxyFetcher, opencodeModels: readonly OpencodeModel[] = opencodeCatalog): ProxyDeps {
   return {
     store: setupValue.store,
-    pools: { go: setupValue.goPool, cc: setupValue.ccPool },
+    pools: { opencode: setupValue.opencodePool, commandcode: setupValue.commandcodePool },
     config: setupValue.config,
     pollers,
-    ccModels: () => ccCatalog,
-    // A Go half is only attempted when the model declares an API this gateway can speak. The
+    commandcodeModels: () => commandcodeCatalog,
+    // A OpenCode half is only attempted when the model declares an API this gateway can speak. The
     // default cell maps an OpenAI-style model, so that is what the stub declares; a test that
     // exercises another shape passes its own table.
-    goCatalog: () => goModels,
+    opencodeCatalog: () => opencodeModels,
     fetcher,
   }
 }
@@ -125,7 +125,7 @@ describe("tier model names", () => {
   })
 })
 
-describe("tier routing", () => {  test("uses the Go model and writes its effort when Go has a key", async () => {
+describe("tier routing", () => {  test("uses the OpenCode model and writes its effort when OpenCode has a key", async () => {
     const value = setup(1, 1)
     const seen: Array<{ url: string; body: string }> = []
     const proxy = createProxy(
@@ -233,7 +233,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
     expect(JSON.parse(bodies[1]!).reasoning_effort).toBe("low")
   })
 
-  test("falls back to the mapped Command Code model when every Go key is out", async () => {
+  test("falls back to the mapped CommandCode model when every OpenCode key is out", async () => {
     const value = setup(0, 1)
     const seen: Array<{ url: string; body: string }> = []
     const proxy = createProxy(
@@ -253,7 +253,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
     })
   })
 
-  test("switches to Command Code after Go returns 429", async () => {
+  test("switches to CommandCode after OpenCode returns 429", async () => {
     const value = setup(1, 1)
     const urls: string[] = []
     const proxy = createProxy(
@@ -269,9 +269,9 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
     expect(urls[1]).toContain("commandcode")
   })
 
-  test("never touches Command Code when the cell has no CC mapping", async () => {
+  test("never touches CommandCode when the cell has no CommandCode mapping", async () => {
     const value = setup(0, 1)
-    value.store.setTier("opus", "high", { go: { id: "deepseek-v4.1-flash", effort: "max" }, cc: { id: null, effort: null } })
+    value.store.setTier("opus", "high", { opencode: { id: "deepseek-v4.1-flash", effort: "max" }, commandcode: { id: null, effort: null } })
     const urls: string[] = []
     const proxy = createProxy(
       deps(value, async (input) => {
@@ -280,14 +280,14 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       }),
     )
     const response = await proxy(request(value.store, "opus#high"), target)
-    // No Go key and no CC mapping: the request fails instead of borrowing the CC pool.
+    // No OpenCode key and no CommandCode mapping: the request fails instead of borrowing the CommandCode pool.
     expect(response.status).toBe(503)
     expect(urls).toEqual([])
   })
 
   test("answers 503 when the whole cell is empty", async () => {
     const value = setup(1, 1)
-    value.store.setTier("sonnet", "medium", { go: { id: null, effort: null }, cc: { id: null, effort: null } })
+    value.store.setTier("sonnet", "medium", { opencode: { id: null, effort: null }, commandcode: { id: null, effort: null } })
     const proxy = createProxy(deps(value, async () => sse()))
     const response = await proxy(request(value.store, "sonnet"), target)
     expect(response.status).toBe(503)
@@ -352,7 +352,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
     expect(response.status).toBe(200)
     const sent = JSON.parse(bodies[0]!)
     expect(sent.reasoning_effort).toBeUndefined()
-    const stored = value.store.tiers.opus.medium.go.effort
+    const stored = value.store.tiers.opus.medium.opencode.effort
     expect(sent.generationConfig.thinkingConfig.thinkingBudget).toBe(16384)
     expect(sent.generationConfig.thinkingConfig.includeThoughts).toBe(true)
     expect(stored).toBe("high")
@@ -388,7 +388,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return new Response('data: {"type":"message_stop"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } })
       }, messagesOnly),
     )
-    value.store.tiers.opus.high.go.effort = null
+    value.store.tiers.opus.high.opencode.effort = null
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
@@ -411,7 +411,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
         return new Response('data: {"type":"message_stop"}\n\n', { status: 200, headers: { "content-type": "text/event-stream" } })
       }, messagesOnly),
     )
-    value.store.tiers.opus.high.go.effort = "thinking"
+    value.store.tiers.opus.high.opencode.effort = "thinking"
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
@@ -425,7 +425,7 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
 })
 
 describe("translated cells", () => {
-  // A cell may map a model that only answers on one Command Code endpoint, so the body has to be
+  // A cell may map a model that only answers on one CommandCode endpoint, so the body has to be
   // re-expressed. These guard the parts a live request cannot easily show: the cell's own effort
   // surviving the rewrite, and the reply coming back in the caller's shape.
   const claudeCatalog = [
@@ -433,11 +433,11 @@ describe("translated cells", () => {
   ]
 
   function translatedDeps(value: Setup, fetcher: ProxyFetcher): ProxyDeps {
-    return { ...deps(value, fetcher), ccModels: () => claudeCatalog }
+    return { ...deps(value, fetcher), commandcodeModels: () => claudeCatalog }
   }
 
   test("an OpenAI call to a messages-only model arrives as Anthropic blocks", async () => {
-    // Only Command Code has a key, so the mapped cell is the one that serves the call.
+    // Only CommandCode has a key, so the mapped cell is the one that serves the call.
     const value = setup(0, 1)
     const seen: { url: string; body: any }[] = []
     const proxy = createProxy(
@@ -450,8 +450,8 @@ describe("translated cells", () => {
         )
       }),
     )
-    // Go has no key, so the Command Code cell serves it.
-    value.store.tiers.sonnet.high.cc = { id: "claude-haiku-5-5", effort: "xhigh" }
+    // OpenCode has no key, so the CommandCode cell serves it.
+    value.store.tiers.sonnet.high.commandcode = { id: "claude-haiku-5-5", effort: "xhigh" }
     const response = await proxy(
       request(value.store, "sonnet#high", {
         messages: [
@@ -479,7 +479,7 @@ describe("translated cells", () => {
   })
 
   test("an Anthropic call to a chat-only model arrives as OpenAI messages", async () => {
-    // Only Command Code has a key, so the mapped cell is the one that serves the call.
+    // Only CommandCode has a key, so the mapped cell is the one that serves the call.
     const value = setup(0, 1)
     const seen: { url: string; body: any }[] = []
     const proxy = createProxy(
@@ -492,7 +492,7 @@ describe("translated cells", () => {
         )
       }),
     )
-    value.store.tiers.sonnet.high.cc = { id: "deepseek/deepseek-v4.1-flash", effort: "high" }
+    value.store.tiers.sonnet.high.commandcode = { id: "deepseek/deepseek-v4.1-flash", effort: "high" }
     const anthropicRequest = new Request("http://127.0.0.1:9999/anthropic/v1/messages", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${value.store.clientKey}` },
@@ -520,8 +520,8 @@ describe("routing decisions a cell must not improvise", () => {
     // Requirement A4.2. 503 would send the caller into a retry loop that can never succeed.
     const value = setup(1, 1)
     // Both halves mapped to a model that declares nothing, so there is no endpoint to try.
-    value.store.tiers.opus.high.go = { id: "silent", effort: "max" }
-    value.store.tiers.opus.high.cc = { id: "silent", effort: "max" }
+    value.store.tiers.opus.high.opencode = { id: "silent", effort: "max" }
+    value.store.tiers.opus.high.commandcode = { id: "silent", effort: "max" }
     const proxy = createProxy(
       deps(value, async () => {
         throw new Error("no upstream may be contacted")
@@ -533,7 +533,7 @@ describe("routing decisions a cell must not improvise", () => {
   })
 
   test("a cell with one unusable half still tries the other", async () => {
-    // The Go model declares nothing, but the Command Code half is fine, so the cell must answer.
+    // The OpenCode model declares nothing, but the CommandCode half is fine, so the cell must answer.
     const value = setup(1, 1)
     const seen: string[] = []
     const proxy = createProxy(
@@ -548,7 +548,7 @@ describe("routing decisions a cell must not improvise", () => {
     expect(seen[0]).toContain("commandcode")
   })
 
-  test("a Go 429 falls through to the Command Code half", async () => {
+  test("a OpenCode 429 falls through to the CommandCode half", async () => {
     // Requirement A4.3: 429 means this pool is out, not that the cell cannot serve.
     const value = setup(1, 1)
     const seen: string[] = []

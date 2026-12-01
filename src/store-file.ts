@@ -28,7 +28,7 @@ export interface StoredKey {
 }
 
 export interface DataFile {
-  version: 3
+  version: 4
   /** Kept for files already written by v3; the real kill switch is the plugin option `enabled`. */
   enabled: boolean
   clientKey: string
@@ -65,20 +65,21 @@ export function createClientKey(): string {
 }
 
 export function emptyData(): DataFile {
-  return { version: 3, enabled: true, clientKey: createClientKey(), keys: [], tiers: defaultTiers() }
+  return { version: 4, enabled: true, clientKey: createClientKey(), keys: [], tiers: defaultTiers() }
 }
 
 export function validateData(value: unknown): DataFile | undefined {
   if (typeof value !== "object" || value === null) return undefined
   const data = value as Record<string, unknown>
-  if (data.version !== 1 && data.version !== 2 && data.version !== 3) return undefined
+  if (data.version !== 1 && data.version !== 2 && data.version !== 3 && data.version !== 4) return undefined
   if (typeof data.clientKey !== "string" || data.clientKey.length < 32 || data.clientKey.length > 64) return undefined
   if (!data.clientKey.startsWith("sk-gateway-")) return undefined
   if (!Array.isArray(data.keys)) return undefined
   // v1 and v2 predate the switch and the tier table, so both migrate to the shipping defaults.
-  if (data.version === 3 && typeof data.enabled !== "boolean") return undefined
-  const enabled = data.version === 3 ? (data.enabled as boolean) : true
-  const tiers = data.version === 3 ? validateTiers(data.tiers) : defaultTiers()
+  const modern = data.version === 3 || data.version === 4
+  if (modern && typeof data.enabled !== "boolean") return undefined
+  const enabled = modern ? (data.enabled as boolean) : true
+  const tiers = modern ? validateTiers(data.tiers) : defaultTiers()
   if (!tiers) return undefined
   const tierLabels = readTierLabels(data.tierLabels)
   const keys: StoredKey[] = []
@@ -89,14 +90,15 @@ export function validateData(value: unknown): DataFile | undefined {
     if (typeof key.id !== "string" || !key.id.startsWith("key_")) return undefined
     if (typeof key.label !== "string" || typeof key.key !== "string") return undefined
     if (typeof key.createdAt !== "number" || !Number.isFinite(key.createdAt)) return undefined
-    // v1 has no upstream field; every existing key came from the OpenCode Go pool.
-    // v2 must be explicit: a missing or unknown value is corrupt, never assumed to be go.
-    const upstream = data.version === 1 ? "go" : key.upstream
-    if (upstream !== "go" && upstream !== "cc") return undefined
+    // v1 has no upstream field; every existing key came from the OpenCode pool.
+    // v2 must be explicit: a missing or unknown value is corrupt, never assumed to be opencode.
+    // v3 named the platforms `go` and `cc`; those rename when the file is read.
+    const upstream = readUpstream(data.version === 1 ? "opencode" : key.upstream)
+    if (!upstream) return undefined
     if (ids.has(key.id)) return undefined
     ids.add(key.id)
     const workspaceID =
-      upstream === "go" && typeof key.workspaceID === "string" ? key.workspaceID : undefined
+      upstream === "opencode" && typeof key.workspaceID === "string" ? key.workspaceID : undefined
     keys.push({
       id: key.id,
       label: key.label,
@@ -106,9 +108,19 @@ export function validateData(value: unknown): DataFile | undefined {
       ...(workspaceID === undefined ? {} : { workspaceID }),
     })
   }
-  return { version: 3, enabled, clientKey: data.clientKey, keys, tiers, ...(tierLabels ? { tierLabels } : {}) }
+  return { version: 4, enabled, clientKey: data.clientKey, keys, tiers, ...(tierLabels ? { tierLabels } : {}) }
 }
 
+/**
+ * Maps a stored platform value to its current name. v1-v3 wrote `go` and `cc`; v4 writes the full
+ * names. Anything else is corruption, never guessed.
+ */
+function readUpstream(value: unknown): UpstreamID | undefined {
+  if (value === "opencode" || value === "commandcode") return value
+  if (value === "go") return "opencode"
+  if (value === "cc") return "commandcode"
+  return undefined
+}
 /**
  * Reads the saved tier labels. Only the shape is checked here; whether a label is usable is decided
  * by the store, so the rule lives in one place.

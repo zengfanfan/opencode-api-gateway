@@ -16,7 +16,7 @@ export interface Usage {
   monthly: Meter | null
 }
 
-export type KeyStatus = "ok" | "near" | "limited" | "invalid" | "no-go" | "error" | "unknown"
+export type KeyStatus = "ok" | "near" | "limited" | "invalid" | "unavailable" | "error" | "unknown"
 
 export interface KeyState {
   id: string
@@ -195,7 +195,7 @@ export class Pool {
     const state = this.states.get(keyID)
     if (!state) return
     state.noGoUntil = this.clock.now() + seconds * 1000
-    state.lastStatus = "no-go"
+    state.lastStatus = "unavailable"
   }
 
   markTransient(keyID: string, seconds = 30): void {
@@ -219,7 +219,7 @@ export class Pool {
   }
 
   /**
-   * `authoritative` means the usage read also proves the key works (OpenCode Go). Command Code
+   * `authoritative` means the usage read also proves the key works (OpenCode). CommandCode
    * usage is informational only, so it must not clear cooldowns the proxy set from real requests.
    */
   setUsage(keyID: string, usage: Usage, note?: string, authoritative = true): void {
@@ -301,7 +301,7 @@ export class Pool {
   /** Cooldowns expire on their own; a poller-less upstream must not show stale limited/error forever. */
   private effectiveStatus(state: KeyState, now: number): KeyStatus {
     if (this.isInvalid(state, now)) return "invalid"
-    if (this.isNoGo(state, now)) return "no-go"
+    if (this.isNoGo(state, now)) return "unavailable"
     if (state.cooldownUntil !== undefined && state.cooldownUntil > now) {
       return state.lastStatus === "limited" ? "limited" : "error"
     }

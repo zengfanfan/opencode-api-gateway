@@ -5,7 +5,7 @@ import { logFailure } from "../src/log"
 
 describe("stream logs", () => {
   test("an upstream error quoting a key is scrubbed", () => {
-    // The stream catch passes its key list through; a Command Code key has a `cmd_` prefix that the
+    // The stream catch passes its key list through; a CommandCode key has a `cmd_` prefix that the
     // generic fallback patterns never covered, so it has to arrive in the list.
     const lines: string[] = []
     const original = console.error

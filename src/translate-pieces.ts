@@ -63,8 +63,8 @@ export function readStreamPieces(protocol: ChatProtocol, value: Record<string, u
     }
     return []
   }
-  // No upstream shape currently reads Gemini: a tier sends the caller's own shape to Go, and
-  // Command Code only speaks OpenAI or Anthropic. Kept so a future Gemini upstream has a reader.
+  // No upstream shape currently reads Gemini: a tier sends the caller's own shape to OpenCode, and
+  // CommandCode only speaks OpenAI or Anthropic. Kept so a future Gemini upstream has a reader.
   const candidate = Array.isArray(value.candidates) ? value.candidates[0] : undefined
   if (!isRecord(candidate)) return []
   const content = record(candidate.content)

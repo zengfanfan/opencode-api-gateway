@@ -5,33 +5,33 @@
  * selector, the configuration page's dropdowns), so it lives here once. Two places answering it
  * separately is exactly how they drift apart.
  */
-import type { CcModel } from "./catalog"
-import type { GoModel } from "./go-catalog"
+import type { CommandcodeModel } from "./catalog"
+import type { OpencodeModel } from "./opencode-catalog"
 import { STRENGTH_IDS, type TierID, type TierTable } from "./tiers"
 
 export interface Declarations {
-  go: readonly GoModel[]
-  cc: readonly CcModel[]
+  opencode: readonly OpencodeModel[]
+  commandcode: readonly CommandcodeModel[]
   /** False while a catalog has never been fetched: nothing is filtered yet. */
   ready: boolean
 }
 
-/** The protocol a Command Code model declares, or undefined when it declares none we can speak. */
-export function ccUsable(entry: CcModel): boolean {
+/** The protocol a CommandCode model declares, or undefined when it declares none we can speak. */
+export function commandcodeUsable(entry: CommandcodeModel): boolean {
   return entry.endpoints.includes("/messages") || entry.endpoints.includes("/chat/completions")
 }
 
-/** The API a Go model declares, or undefined when it declares none we can speak. */
-export function goUsable(entry: GoModel): boolean {
+/** The API a OpenCode model declares, or undefined when it declares none we can speak. */
+export function opencodeUsable(entry: OpencodeModel): boolean {
   return entry.apis.includes("messages") || entry.apis.includes("chat-completions") || entry.apis.includes("generate-content")
 }
 
 /** Whether one upstream model can actually be called through this gateway. */
-export function modelUsable(upstream: "go" | "cc", id: string, declarations: Declarations): boolean {
-  const list = upstream === "go" ? declarations.go : declarations.cc
+export function modelUsable(upstream: "opencode" | "commandcode", id: string, declarations: Declarations): boolean {
+  const list = upstream === "opencode" ? declarations.opencode : declarations.commandcode
   const entry = list.find((model) => model.id === id)
   if (!entry) return false
-  return upstream === "go" ? goUsable(entry as GoModel) : ccUsable(entry as CcModel)
+  return upstream === "opencode" ? opencodeUsable(entry as OpencodeModel) : commandcodeUsable(entry as CommandcodeModel)
 }
 
 /**
@@ -44,13 +44,13 @@ export function tierUsable(tier: TierID, tiers: TierTable, declarations: Declara
   let usable = false
   for (const strength of STRENGTH_IDS) {
     const cell = tiers[tier][strength]
-    if (cell.go.id) {
+    if (cell.opencode.id) {
       configured = true
-      if (modelUsable("go", cell.go.id, declarations)) usable = true
+      if (modelUsable("opencode", cell.opencode.id, declarations)) usable = true
     }
-    if (cell.cc.id) {
+    if (cell.commandcode.id) {
       configured = true
-      if (modelUsable("cc", cell.cc.id, declarations)) usable = true
+      if (modelUsable("commandcode", cell.commandcode.id, declarations)) usable = true
     }
   }
   if (!configured) return false

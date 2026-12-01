@@ -204,7 +204,7 @@ function health(context: AdminContext): unknown {
     port: context.port(),
     keys: snapshot.keys.length,
     available,
-    updatedAt: context.pools.go.latestUsageAt(),
+    updatedAt: context.pools.opencode.latestUsageAt(),
     initializing: context.initializing(),
     clientKeyHash: snapshot.clientKeyHash,
     clientKeySource: snapshot.clientKeySource,
@@ -230,21 +230,21 @@ function usage(context: AdminContext): Response {
       503,
     )
   }
-  const go = context.pools.go
-  const cc = context.pools.cc
-  go.sync(context.store.keysFor("go"))
-  cc.sync(context.store.keysFor("cc"))
+  const opencode = context.pools.opencode
+  const commandcode = context.pools.commandcode
+  opencode.sync(context.store.keysFor("opencode"))
+  commandcode.sync(context.store.keysFor("commandcode"))
   // One list in the user's own order: the data file already stores keys in that order, and the
   // platform is an internal detail the page never shows.
-  const views = new Map<string, ReturnType<typeof go.views>[number] & { upstream: UpstreamID }>()
-  for (const view of go.views()) views.set(view.id, { ...view, upstream: "go" })
-  for (const view of cc.views()) views.set(view.id, { ...view, upstream: "cc" })
+  const views = new Map<string, ReturnType<typeof opencode.views>[number] & { upstream: UpstreamID }>()
+  for (const view of opencode.views()) views.set(view.id, { ...view, upstream: "opencode" })
+  for (const view of commandcode.views()) views.set(view.id, { ...view, upstream: "commandcode" })
   const keys = snapshot.keys.flatMap((item) => {
     const view = views.get(item.id)
     return view ? [view] : []
   })
   return jsonResponse({
-    updatedAt: Math.max(go.latestUsageAt(), cc.latestUsageAt()),
+    updatedAt: Math.max(opencode.latestUsageAt(), commandcode.latestUsageAt()),
     keys,
     combined: combine(keys),
   })
@@ -257,7 +257,7 @@ function usage(context: AdminContext): Response {
  * rounded numbers, which would shift the result by up to 0.1.
  */
 function combine(keys: ReadonlyArray<{ status: string; upstream: UpstreamID; usage: Usage | null }>) {
-  const counted = keys.filter((key) => key.usage && key.status !== "invalid" && key.status !== "no-go")
+  const counted = keys.filter((key) => key.usage && key.status !== "invalid" && key.status !== "unavailable")
   const window = (pick: (usage: Usage) => Meter | null): { percent: number; remaining: number } | null => {
     const meters = counted
       .map((key) => pick(key.usage!))
@@ -270,7 +270,7 @@ function combine(keys: ReadonlyArray<{ status: string; upstream: UpstreamID; usa
   return {
     keys: counted.length,
     total: keys.length,
-    available: keys.filter((key) => key.status !== "limited" && key.status !== "invalid" && key.status !== "no-go").length,
+    available: keys.filter((key) => key.status !== "limited" && key.status !== "invalid" && key.status !== "unavailable").length,
     unknown: keys.filter((key) => !key.usage).length,
     rolling: window((usage) => usage.rolling),
     weekly: window((usage) => usage.weekly),
@@ -355,7 +355,7 @@ async function addKey(request: Request, context: AdminContext): Promise<Response
   if (input.upstream !== undefined && !isUpstreamID(input.upstream)) {
     throw new HttpError(400, "InvalidRequest", "upstream must be a supported platform")
   }
-  const upstream: UpstreamID = input.upstream ?? "go"
+  const upstream: UpstreamID = input.upstream ?? "opencode"
   const record = context.store.addKey(
     {
       upstream,
@@ -367,7 +367,7 @@ async function addKey(request: Request, context: AdminContext): Promise<Response
   )
   context.pools[upstream].sync(context.store.keysFor(upstream))
   context.pollers[upstream].scheduleRefresh(record.id)
-  if (upstream === "cc") void context.catalog.refresh().catch(() => undefined)
+  if (upstream === "commandcode") void context.catalog.refresh().catch(() => undefined)
   context.onKeysChanged()
   const order = context.store.snapshot().keys.find((item) => item.id === record.id)?.order ?? 0
   return jsonResponse(
@@ -424,10 +424,10 @@ async function updateKey(request: Request, id: string, context: AdminContext): P
   const rotated = typeof input.key === "string" && input.key.trim().length > 0
   if (upstream) {
     context.pools[upstream].sync(context.store.keysFor(upstream))
-    // A new secret needs new quota data, and on Command Code a new model catalog.
+    // A new secret needs new quota data, and on CommandCode a new model catalog.
     if (rotated) {
       context.pollers[upstream].scheduleRefresh(record.id)
-      if (upstream === "cc") void context.catalog.refresh().catch(() => undefined)
+      if (upstream === "commandcode") void context.catalog.refresh().catch(() => undefined)
     }
   }
   context.onKeysChanged()
@@ -509,10 +509,10 @@ async function setTierLabel(request: Request, context: AdminContext): Promise<Re
  * `{ id, effort }` pair; a bare string is still accepted for a script that only sets the model.
  */
 function readSlot(input: Record<string, unknown>, current: TierSlot): TierSlot {
-  return { go: readTierModel("go", input, current.go), cc: readTierModel("cc", input, current.cc) }
+  return { opencode: readTierModel("opencode", input, current.opencode), commandcode: readTierModel("commandcode", input, current.commandcode) }
 }
 
-function readTierModel(name: "go" | "cc", input: Record<string, unknown>, current: TierModel): TierModel {
+function readTierModel(name: "opencode" | "commandcode", input: Record<string, unknown>, current: TierModel): TierModel {
   if (!(name in input)) return current
   const value = input[name]
   if (value === null || value === undefined) return { id: null, effort: null }
@@ -548,7 +548,7 @@ async function refresh(request: Request, context: AdminContext): Promise<Respons
   await context.catalog.refresh().catch(() => undefined)
   return jsonResponse({
     ok: true,
-    updatedAt: Math.max(context.pools.go.latestUsageAt(), context.pools.cc.latestUsageAt()),
+    updatedAt: Math.max(context.pools.opencode.latestUsageAt(), context.pools.commandcode.latestUsageAt()),
     catalog: context.catalog.status(),
   })
 }

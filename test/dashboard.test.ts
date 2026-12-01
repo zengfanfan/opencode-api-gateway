@@ -41,24 +41,24 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     // showed just "(off)". Run the real script against a stub DOM and read the built options.
     const page = new StubDocument()
     await withStubDom(page, configFixture())
-    // Per cell: Go model, Go effort, CC model, CC effort.
-    const [goSelect, goEffort, ccSelect, ccEffort] = page.options
-    expect(goSelect).toEqual(["", "deepseek-v4.1-flash", "claude-haiku-5-5"])
-    expect(ccSelect).toEqual(["", "deepseek/deepseek-v4.1-flash"])
+    // Per cell: OpenCode model, OpenCode effort, CommandCode model, CommandCode effort.
+    const [opencodeSelect, opencodeEffort, commandcodeSelect, commandcodeEffort] = page.options
+    expect(opencodeSelect).toEqual(["", "deepseek-v4.1-flash", "claude-haiku-5-5"])
+    expect(commandcodeSelect).toEqual(["", "deepseek/deepseek-v4.1-flash"])
     // The effort select shows exactly what the mapped model accepts, and the stored value.
-    expect(goEffort).toEqual(["low", "high", "max"])
-    expect(ccEffort).toEqual(["low", "medium", "high"])
+    expect(opencodeEffort).toEqual(["low", "high", "max"])
+    expect(commandcodeEffort).toEqual(["low", "medium", "high"])
     expect(page.values).toEqual(["deepseek-v4.1-flash", "max", "deepseek/deepseek-v4.1-flash", "medium"])
   })
 
   test("a model with no efforts gets a single 'none' choice, not an invalid one", async () => {
     const page = new StubDocument()
     const fixture = configFixture()
-    fixture.tiers.opus.low.go = { id: "claude-haiku-5-5", effort: null } as never
+    fixture.tiers.opus.low.opencode = { id: "claude-haiku-5-5", effort: null } as never
     await withStubDom(page, fixture)
-    const [, goEffort] = page.options
+    const [, opencodeEffort] = page.options
     // A model with no efforts still needs a visible, valid choice; it must never claim an effort.
-    expect(goEffort).toEqual([""])
+    expect(opencodeEffort).toEqual([""])
     expect(page.selectTexts).toContain("none")
     expect(page.values[1]).toBe("")
   })
@@ -67,10 +67,10 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     // silently erasing what the user had chosen.
     const page = new StubDocument()
     const fixture = configFixture()
-    fixture.tiers.opus.low.go = { id: "removed-model", effort: "high" } as never
+    fixture.tiers.opus.low.opencode = { id: "removed-model", effort: "high" } as never
     await withStubDom(page, fixture)
-    const [goSelect] = page.options
-    expect(goSelect).toContain("removed-model")
+    const [opencodeSelect] = page.options
+    expect(opencodeSelect).toContain("removed-model")
     // And it is still the selected value, not the empty option.
     expect(page.values[0]).toBe("removed-model")
     expect(page.selectTexts).toContain("removed-model (not listed)")
@@ -80,10 +80,10 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     // Same rule one level down: the model is still offered, but its effort list changed.
     const page = new StubDocument()
     const fixture = configFixture()
-    fixture.tiers.opus.low.go = { id: "deepseek-v4.1-flash", effort: "xhigh" } as never
+    fixture.tiers.opus.low.opencode = { id: "deepseek-v4.1-flash", effort: "xhigh" } as never
     await withStubDom(page, fixture)
-    const [, goEffort] = page.options
-    expect(goEffort).toContain("xhigh")
+    const [, opencodeEffort] = page.options
+    expect(opencodeEffort).toContain("xhigh")
     expect(page.values[1]).toBe("xhigh")
     expect(page.selectTexts).toContain("xhigh (not listed)")
   })
@@ -93,10 +93,10 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     // effort still has to be kept: this is the combination that silently reset a row before.
     const page = new StubDocument()
     const fixture = configFixture()
-    fixture.tiers.opus.low.go = { id: "removed-model", effort: "high" } as never
+    fixture.tiers.opus.low.opencode = { id: "removed-model", effort: "high" } as never
     await withStubDom(page, fixture)
-    const [, goEffort] = page.options
-    expect(goEffort).toContain("high")
+    const [, opencodeEffort] = page.options
+    expect(opencodeEffort).toContain("high")
     expect(page.values[1]).toBe("high")
   })
 
@@ -105,8 +105,8 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     // move is across them. Reordering inside a single pool made every arrow and drag a no-op.
     const page = new StubDocument()
     const keys = [
-      { id: "g1", label: "Go #1", masked: "oc_•••", upstream: "go", status: "ok", order: 0 },
-      { id: "c1", label: "CC #1", masked: "cmd_•••", upstream: "cc", status: "ok", order: 1 },
+      { id: "g1", label: "OpenCode #1", masked: "oc_•••", upstream: "opencode", status: "ok", order: 0 },
+      { id: "c1", label: "CommandCode #1", masked: "cmd_•••", upstream: "commandcode", status: "ok", order: 1 },
     ]
     await withStubDom(page, configFixture(), keys, async () => {
       const arrows = page.buttons().filter((button) => button.textContent === "↑")
@@ -123,13 +123,13 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
   test("dragging a key onto one from the other endpoint reorders them", async () => {
     const page = new StubDocument()
     const keys = [
-      { id: "g1", label: "Go #1", masked: "oc_•••", upstream: "go", status: "ok", order: 0 },
-      { id: "c1", label: "CC #1", masked: "cmd_•••", upstream: "cc", status: "ok", order: 1 },
+      { id: "g1", label: "OpenCode #1", masked: "oc_•••", upstream: "opencode", status: "ok", order: 0 },
+      { id: "c1", label: "CommandCode #1", masked: "cmd_•••", upstream: "commandcode", status: "ok", order: 1 },
     ]
     await withStubDom(page, configFixture(), keys, async () => {
       const rows = page.node("keyList").children
       expect(rows).toHaveLength(2)
-      // Drag the Go row onto the Command Code row: the two pools are one list on this page.
+      // Drag the OpenCode row onto the CommandCode row: the two pools are one list on this page.
       const dataTransfer = { effectAllowed: "", dropEffect: "", setData: () => undefined }
       rows[0]!.dispatch("dragstart", { dataTransfer })
       rows[1]!.dispatch("drop", { preventDefault: () => undefined, dataTransfer })
@@ -207,9 +207,9 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     scope.setInterval = () => 0
     const key = {
       id: "key_a",
-      label: "Go #1",
+      label: "OpenCode #1",
       masked: "oc_s\u2022\u2022\u2022\u20223456",
-      upstream: "go",
+      upstream: "opencode",
       status: "ok",
       usage: { rolling: { percent: 12, resetsAt: 0, limited: false }, weekly: null, monthly: null },
       usageNote: null,
@@ -293,11 +293,11 @@ function configFixture() {  return {
     store: { available: true, persisted: true, writable: true, retryable: false, recovery: null, lockDB: { ok: true } },
     gateway: null,
     catalog: {
-      go: [
+      opencode: [
         { id: "deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash 1017", efforts: ["low", "high", "max"] },
         { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", efforts: [] },
       ],
-      cc: [
+      commandcode: [
         { id: "deepseek/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash (latest)", efforts: ["low", "medium", "high"] },
       ],
     },
@@ -308,8 +308,8 @@ function configFixture() {  return {
     tiers: {
       opus: {
         low: {
-          go: { id: "deepseek-v4.1-flash", effort: "max" },
-          cc: { id: "deepseek/deepseek-v4.1-flash", effort: "medium" },
+          opencode: { id: "deepseek-v4.1-flash", effort: "max" },
+          commandcode: { id: "deepseek/deepseek-v4.1-flash", effort: "medium" },
         },
       },
     },
@@ -331,7 +331,7 @@ class StubDocument {
     return created
   }
 
-  /** Every select's option values, in creation order (Go model, Go effort, CC model, CC effort). */
+  /** Every select's option values, in creation order (OpenCode model, OpenCode effort, CommandCode model, CommandCode effort). */
   get options(): string[][] {
     return this.selects.map((select) => select.optionValues)
   }

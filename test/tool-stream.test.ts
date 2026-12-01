@@ -125,7 +125,7 @@ describe("block bookkeeping", () => {
     let wire = translator.preamble()
     wire += translator.translate({ data: JSON.stringify({ choices: [{ index: 0, delta: { reasoning_content: "think" } }] }) })
     wire += translator.translate({
-      data: JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "t1", function: { name: "go", arguments: "{}" } }] } }] }),
+      data: JSON.stringify({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: "t1", function: { name: "opencode", arguments: "{}" } }] } }] }),
     })
     wire += translator.finish()
     const starts = [...wire.matchAll(/"type":"content_block_start","index":(\d+)/g)].map((m) => Number(m[1]))
@@ -179,7 +179,7 @@ describe("an OpenAI client on an Anthropic upstream", () => {
     // OpenAI merges calls by `tool_calls[].index`. Giving every call index 0 concatenated their
     // arguments into invalid JSON, so the client received no tool at all.
     const translator = new StreamTranslator({ client: "openai", upstream: "anthropic" })
-    for (const [index, id, name, args] of [[0, "t1", "read", '{"p":1}'], [1, "t2", "bash", '{"c":2}'], [2, "t3", "go", "{}"]] as const) {
+    for (const [index, id, name, args] of [[0, "t1", "read", '{"p":1}'], [1, "t2", "bash", '{"c":2}'], [2, "t3", "opencode", "{}"]] as const) {
       translator.translate({ data: JSON.stringify({ type: "content_block_start", index, content_block: { type: "tool_use", id, name, input: {} } }) })
       translator.translate({ data: JSON.stringify({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: args } }) })
     }
@@ -188,7 +188,7 @@ describe("an OpenAI client on an Anthropic upstream", () => {
     expect(slots).toEqual([0, 1, 2])
     expect(end).toContain('"name":"read"')
     expect(end).toContain('"name":"bash"')
-    expect(end).toContain('"name":"go"')
+    expect(end).toContain('"name":"opencode"')
   })
 })
 

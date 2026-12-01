@@ -142,14 +142,14 @@ describe("status mapping", () => {
     expect(protocolFor("/inference/go/anthropic/v1/x")).toBe("anthropic")
     expect(protocolFor("/inference/go/google/v1beta/x")).toBe("google")
     expect(protocolFor("/v1/x")).toBe("openai")
-    expect(protocolFor("/inference/cc/openai/v1/chat/completions")).toBe("openai")
-    expect(protocolFor("/inference/cc/anthropic/v1/messages")).toBe("anthropic")
+    expect(protocolFor("/inference/commandcode/openai/v1/chat/completions")).toBe("openai")
+    expect(protocolFor("/inference/commandcode/anthropic/v1/messages")).toBe("anthropic")
     expect(protocolFor("/admin/config")).toBe("unknown")
   })
 
   test("does not poison every key when an unknown-model probe returns 404", () => {
     const pool = new Pool(parseOptions({}, process.cwd()))
-    pool.sync([{ id: "key_0", label: "Go #1", key: "oc_sk_0", upstream: "go", createdAt: 1 }])
+    pool.sync([{ id: "key_0", label: "OpenCode #1", key: "oc_sk_0", upstream: "opencode", createdAt: 1 }])
     applyStatus(pool, "key_0", "unknown", 404)
     expect(pool.get("key_0")?.modelCooldowns.has("unknown")).toBe(false)
     applyStatus(pool, "key_0", "real-model", 404)

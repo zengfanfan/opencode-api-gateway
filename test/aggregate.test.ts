@@ -30,9 +30,9 @@ function usage(rolling: number, weekly: number, monthly: number): Usage {
 function records(count: number) {
   return Array.from({ length: count }, (_, index) => ({
     id: `key_${index}`,
-    label: `Go #${index + 1}`,
+    label: `OpenCode #${index + 1}`,
     key: `oc_sk_${index}`,
-    upstream: "go" as const,
+    upstream: "opencode" as const,
     createdAt: 1,
   }))
 }

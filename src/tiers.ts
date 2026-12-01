@@ -86,14 +86,14 @@ export interface TierModel {
 }
 
 export interface TierSlot {
-  go: TierModel
-  cc: TierModel
+  opencode: TierModel
+  commandcode: TierModel
 }
 
 export type TierTable = Record<TierID, Record<StrengthID, TierSlot>>
 
-export const DEFAULT_GO_MODEL = "deepseek-v4.1-flash"
-export const DEFAULT_CC_MODEL = "deepseek/deepseek-v4.1-flash"
+export const DEFAULT_OPENCODE_MODEL = "deepseek-v4.1-flash"
+export const DEFAULT_COMMANDCODE_MODEL = "deepseek/deepseek-v4.1-flash"
 
 /** Every cell starts on the pair the user asked for, at the effort its position means. */
 export function defaultTiers(): TierTable {
@@ -102,8 +102,8 @@ export function defaultTiers(): TierTable {
     table[tier] = {} as Record<StrengthID, TierSlot>
     for (const strength of STRENGTH_IDS) {
       table[tier][strength] = {
-        go: { id: DEFAULT_GO_MODEL, effort: STRENGTH_EFFORT[strength] },
-        cc: { id: DEFAULT_CC_MODEL, effort: STRENGTH_EFFORT[strength] },
+        opencode: { id: DEFAULT_OPENCODE_MODEL, effort: STRENGTH_EFFORT[strength] },
+        commandcode: { id: DEFAULT_COMMANDCODE_MODEL, effort: STRENGTH_EFFORT[strength] },
       }
     }
   }
@@ -152,10 +152,11 @@ export function validateTiers(value: unknown): TierTable | undefined {
       const cell = record[strength]
       if (typeof cell !== "object" || cell === null) return undefined
       const slot = cell as Record<string, unknown>
-      const go = readTierModel(slot.go, STRENGTH_EFFORT[strength])
-      const cc = readTierModel(slot.cc, STRENGTH_EFFORT[strength])
-      if (!go || !cc) return undefined
-      row[strength] = { go, cc }
+      // v3 stored the halves as `go` and `cc`; an old file keeps loading.
+      const opencode = readTierModel(slot.opencode ?? slot.go, STRENGTH_EFFORT[strength])
+      const commandcode = readTierModel(slot.commandcode ?? slot.cc, STRENGTH_EFFORT[strength])
+      if (!opencode || !commandcode) return undefined
+      row[strength] = { opencode, commandcode }
     }
     table[tier] = row
   }
@@ -201,13 +202,13 @@ function readModelID(value: unknown): string | null | undefined {
 /** The upstream that should serve a tier cell, in preference order. */
 export function upstreamOrder(slot: TierSlot): UpstreamID[] {
   const order: UpstreamID[] = []
-  if (slot.go.id) order.push("go")
-  if (slot.cc.id) order.push("cc")
+  if (slot.opencode.id) order.push("opencode")
+  if (slot.commandcode.id) order.push("commandcode")
   return order
 }
 
 /** The mapped half for one upstream, or undefined when that upstream is off for the cell. */
 export function tierModelFor(slot: TierSlot, upstream: UpstreamID): TierModel | undefined {
-  const model = upstream === "go" ? slot.go : slot.cc
+  const model = upstream === "opencode" ? slot.opencode : slot.commandcode
   return model.id ? model : undefined
 }

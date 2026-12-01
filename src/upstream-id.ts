@@ -1,17 +1,17 @@
-export type UpstreamID = "go" | "cc"
+export type UpstreamID = "opencode" | "commandcode"
 
-export const UPSTREAM_IDS: readonly UpstreamID[] = ["go", "cc"]
+export const UPSTREAM_IDS: readonly UpstreamID[] = ["opencode", "commandcode"]
 
 /**
- * Two inference hosts, named by their own origin. "OpenCode Go" would be wrong: it is a plan, and
- * the models behind `opencode.ai` are not necessarily served by that plan. Hostnames are factual,
- * and they read as peers instead of mixing a subscription name with a product name.
+ * Two inference hosts, named after the product that runs them. `opencode.ai` is the OpenCode host;
+ * `commandcode.ai` is the CommandCode host. Neither is named after a subscription plan: `Go` is a
+ * plan both companies sell, so it says nothing about which host a request goes to.
  */
 export const UPSTREAM_LABELS: Record<UpstreamID, string> = {
-  go: "opencode.ai",
-  cc: "commandcode.ai",
+  opencode: "opencode.ai",
+  commandcode: "commandcode.ai",
 }
 
 export function isUpstreamID(value: unknown): value is UpstreamID {
-  return value === "go" || value === "cc"
+  return value === "opencode" || value === "commandcode"
 }

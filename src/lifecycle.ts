@@ -10,8 +10,8 @@ import { UsagePoller } from "./usage"
 import { createProxy } from "./proxy"
 import { createProviderTransform, GATEWAY_ID } from "./provider"
 import { createClientKeyHook } from "./client-key"
-import { CcCatalog, emptyCatalogView } from "./catalog"
-import { GoCatalog } from "./go-catalog"
+import { CommandcodeCatalog, emptyCatalogView } from "./catalog"
+import { OpencodeCatalog } from "./opencode-catalog"
 import type { AdminContext } from "./admin"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
 import { DEFAULT_TIER_LABELS, type TierID } from "./tiers"
@@ -61,9 +61,9 @@ interface GlobalState {
   pollers: Map<string, PollerRecord>
   /** One registration set per OpenCode location; reloading one location must not drop another. */
   registrations: Map<string, Registrations>
-  catalog?: CcCatalog
-  /** The Go model declarations, kept parallel to the catalog above. */
-  goCatalog?: GoCatalog
+  catalog?: CommandcodeCatalog
+  /** The OpenCode model declarations, kept parallel to the catalog above. */
+  opencodeCatalog?: OpencodeCatalog
   activePort?: number
   activeStoreKey?: string
   providerStatuses: Map<number, ProviderStatus>
@@ -136,8 +136,8 @@ export async function resetLifecycleForTests(): Promise<void> {
   }
   state.catalog?.stop()
   state.catalog = undefined
-  state.goCatalog?.stop()
-  state.goCatalog = undefined
+  state.opencodeCatalog?.stop()
+  state.opencodeCatalog = undefined
   for (const item of state.registrations.values()) {
     await item.transform.dispose().catch(() => undefined)
     await item.hook.dispose().catch(() => undefined)
@@ -198,12 +198,12 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
     record.store.resume()
   }
   const store = record?.store ?? state.stores.get(storeKey)!.store
-  const pools: Record<UpstreamID, Pool> = { go: new Pool(config), cc: new Pool(config) }
+  const pools: Record<UpstreamID, Pool> = { opencode: new Pool(config), commandcode: new Pool(config) }
   for (const upstream of UPSTREAM_IDS) pools[upstream].sync(store.keysFor(upstream))
   const pollers: Record<UpstreamID, UsagePoller> = {
-    go: new UsagePoller({ store, pool: pools.go, config, upstream: "go" }),
-    // Command Code windows come from its own account routes, so it needs its own poller.
-    cc: new UsagePoller({ store, pool: pools.cc, config, upstream: "cc" }),
+    opencode: new UsagePoller({ store, pool: pools.opencode, config, upstream: "opencode" }),
+    // CommandCode windows come from its own account routes, so it needs its own poller.
+    commandcode: new UsagePoller({ store, pool: pools.commandcode, config, upstream: "commandcode" }),
   }
   const serverState: ServerState = {
     port: config.port,
@@ -234,8 +234,8 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
         pools,
         config,
         pollers,
-        ccModels: () => state.catalog?.current() ?? [],
-        goCatalog: () => state.goCatalog?.current() ?? [],
+        commandcodeModels: () => state.catalog?.current() ?? [],
+        opencodeCatalog: () => state.opencodeCatalog?.current() ?? [],
       }),
     })
     serverState.gateway = gateway
@@ -357,8 +357,8 @@ function releaseContext(ctx: Context): void {
   if (state.registrations.size === 0) {
     state.catalog?.stop()
     state.catalog = undefined
-    state.goCatalog?.stop()
-    state.goCatalog = undefined
+    state.opencodeCatalog?.stop()
+    state.opencodeCatalog = undefined
   }
   void item.transform.dispose().catch(() => undefined)
   void item.hook.dispose().catch(() => undefined)
@@ -427,7 +427,7 @@ async function ensureRegistrationsNow(ctx: Context): Promise<void> {
     status: (port) => getState().providerStatuses.get(port ?? -1) ?? emptyProviderStatus(),
     setStatus: (port, status) => getState().providerStatuses.set(port ?? -1, status),
     catalog: () => getState().catalog?.current() ?? [],
-    goCatalog: () => getState().goCatalog?.current() ?? [],
+    opencodeCatalog: () => getState().opencodeCatalog?.current() ?? [],
     tierLabels: () => providerTierLabels(),
     catalogStatus: () => getState().catalog?.status() ?? emptyCatalogView(),
   })
@@ -442,17 +442,17 @@ async function ensureRegistrationsNow(ctx: Context): Promise<void> {
   ])
   state.registrations.set(key, { transform: transformRegistration, hook: hookRegistration, refs: 1, ctx })
   if (!state.catalog) {
-    state.catalog = new CcCatalog({ notify: () => onCatalogUpdate(state) })
+    state.catalog = new CommandcodeCatalog({ notify: () => onCatalogUpdate(state) })
     state.catalog.start()
   }
-  if (!state.goCatalog) {
-    // The key is read at refresh time, so rotating it needs no restart. A store with no Go key
-    // simply never fetches: the catalog stays empty and the Go halves are skipped.
-    state.goCatalog = new GoCatalog({
-      key: () => getState().stores.get(getState().activeStoreKey ?? "")?.store.keysFor("go")[0]?.key,
+  if (!state.opencodeCatalog) {
+    // The key is read at refresh time, so rotating it needs no restart. A store with no OpenCode key
+    // simply never fetches: the catalog stays empty and the OpenCode halves are skipped.
+    state.opencodeCatalog = new OpencodeCatalog({
+      key: () => getState().stores.get(getState().activeStoreKey ?? "")?.store.keysFor("opencode")[0]?.key,
       notify: () => onCatalogUpdate(state),
     })
-    state.goCatalog.start()
+    state.opencodeCatalog.start()
   }
 }
 
@@ -461,7 +461,7 @@ function onCatalogUpdate(state: GlobalState): void {
   const storeKey = state.activeStoreKey
   const record = storeKey ? state.stores.get(storeKey) : undefined
   if (!record || !record.store.available || record.store.isStopped) return
-  // A failed catalog refresh leaves every Command Code cell unroutable; without a line here the
+  // A failed catalog refresh leaves every CommandCode cell unroutable; without a line here the
   // symptom is "those cells silently stopped working" with nothing to look at.
   const catalog = state.catalog?.status()
   if (catalog?.error) logNote("catalog", `refresh failed: ${catalog.error}`)
@@ -528,8 +528,8 @@ function startWatchdog(serverState: ServerState): void {
             pools: serverState.pools,
             config: serverState.config,
             pollers: serverState.pollers,
-            ccModels: () => state.catalog?.current() ?? [],
-            goCatalog: () => state.goCatalog?.current() ?? [],
+            commandcodeModels: () => state.catalog?.current() ?? [],
+            opencodeCatalog: () => state.opencodeCatalog?.current() ?? [],
           }),
         })
         serverState.gateway = gateway

@@ -1,8 +1,8 @@
 import type { Model } from "../../../schema/src/model"
 import type { Provider } from "../../../schema/src/provider"
 import type { ProviderEditor } from "@opencode/plugin/promise/provider"
-import type { CcModel } from "./catalog"
-import type { GoModel } from "./go-catalog"
+import type { CommandcodeModel } from "./catalog"
+import type { OpencodeModel } from "./opencode-catalog"
 import { tierUsable, modelUsable } from "./visibility"
 import type { Store } from "./store"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
@@ -35,9 +35,9 @@ export interface ProviderDeps {
   store(key: string | undefined): Store | undefined
   status(port: number | undefined): ProviderStatus
   setStatus(port: number | undefined, status: ProviderStatus): void
-  catalog(): readonly CcModel[]
-  /** The Go model declarations. Absent means no filter is applied yet. */
-  goCatalog?(): readonly GoModel[]
+  catalog(): readonly CommandcodeModel[]
+  /** The OpenCode model declarations. Absent means no filter is applied yet. */
+  opencodeCatalog?(): readonly OpencodeModel[]
   /** What each tier is called; absent means the defaults. */
   tierLabels?(): Record<TierID, string>
   catalogStatus(): import("./catalog").CatalogView
@@ -69,7 +69,7 @@ export function mapBaseURL(source: string | undefined, port: number | undefined)
 
 export function createProviderTransform(deps: ProviderDeps) {
   return (editor: ProviderEditor): void => {
-    const source = editor.get("opencode-go")
+    const source = editor.get("opencode-opencode")
     const port = deps.activePort()
     const store = deps.store(deps.activeStoreKey())
     const status: ProviderStatus = emptyProviderStatus()
@@ -86,16 +86,16 @@ export function createProviderTransform(deps: ProviderDeps) {
     // them from the editor keeps the page's choices exactly what OpenCode would actually send.
     // A model whose declaration says the gateway cannot call it is filtered out; while a catalog
     // is still cold nothing is filtered, so a slow start cannot empty the page.
-    const goDeclarations = deps.goCatalog?.() ?? []
-    const ccDeclarations = deps.catalog()
+    const opencodeDeclarations = deps.opencodeCatalog?.() ?? []
+    const commandcodeDeclarations = deps.catalog()
     const declarations = {
-      go: goDeclarations,
-      cc: ccDeclarations,
-      ready: goDeclarations.length > 0 || ccDeclarations.length > 0,
+      opencode: opencodeDeclarations,
+      commandcode: commandcodeDeclarations,
+      ready: opencodeDeclarations.length > 0 || commandcodeDeclarations.length > 0,
     }
     status.models = {
-      go: modelsOf(source?.models, (id) => !declarations.ready || modelUsable("go", id, declarations)),
-      cc: modelsOf(editor.get("commandcode")?.models, (id) => !declarations.ready || modelUsable("cc", id, declarations)),
+      opencode: modelsOf(source?.models, (id) => !declarations.ready || modelUsable("opencode", id, declarations)),
+      commandcode: modelsOf(editor.get("commandcode")?.models, (id) => !declarations.ready || modelUsable("commandcode", id, declarations)),
     }
     if (port === undefined) {
       status.error = "No active gateway port"

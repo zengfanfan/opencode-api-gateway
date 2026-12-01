@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@opencode/plugin-api-gateway",
   "version": "0.1.0",
-  "description": "Local OpenAI/Anthropic/Google-compatible gateway that pools OpenCode Go and Command Code API keys",
+  "description": "Local OpenAI/Anthropic/Google-compatible gateway that pools OpenCode and CommandCode API keys",
   "type": "module",
   "license": "MIT",
   "repository": {

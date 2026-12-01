@@ -16,18 +16,18 @@ function setup(keys = 1) {
   const store = new Store({ dataFile: join(directory, "api-gateway.json") })
   store.open()
   stores.push(store)
-  for (let index = 0; index < keys; index++) store.addKey({ label: `Go #${index + 1}`, key: `oc_sk_secret_${index}` })
+  for (let index = 0; index < keys; index++) store.addKey({ label: `OpenCode #${index + 1}`, key: `oc_sk_secret_${index}` })
   const config = parseOptions({ hedgeDelayMs: 50, attemptTimeoutMs: 2000, globalDeadlineMs: 4000, maxInflight: 1 })
-  const goPool = new Pool(config)
-  goPool.sync(store.keysFor("go"))
-  const ccPool = new Pool(config)
-  return { store, goPool, ccPool, config }
+  const opencodePool = new Pool(config)
+  opencodePool.sync(store.keysFor("opencode"))
+  const commandcodePool = new Pool(config)
+  return { store, opencodePool, commandcodePool, config }
 }
 
-const pollers = { go: { scheduleRefresh: () => undefined }, cc: { scheduleRefresh: () => undefined } } as unknown as ProxyDeps["pollers"]
+const pollers = { opencode: { scheduleRefresh: () => undefined }, commandcode: { scheduleRefresh: () => undefined } } as unknown as ProxyDeps["pollers"]
 
 function deps(value: ReturnType<typeof setup>, fetcher: ProxyFetcher): ProxyDeps {
-  return { store: value.store, pools: { go: value.goPool, cc: value.ccPool }, config: value.config, pollers, ccModels: () => [], fetcher }
+  return { store: value.store, pools: { opencode: value.opencodePool, commandcode: value.commandcodePool }, config: value.config, pollers, commandcodeModels: () => [], fetcher }
 }
 
 afterEach(() => {
