@@ -115,6 +115,11 @@ export async function routeTier(
   const sessionKey = context.sessionKey(request)
   let lastLimited: number | undefined
   let lastUnsupported: string | undefined
+  // How many mapped halves were skipped for declaring nothing usable, and how many were actually
+  // called. Requirement A4.2 turns on the difference: only when *nothing* could be attempted is
+  // the cell itself unusable.
+  let declaredOut = 0
+  let attempted = 0
   // The prompt must name the pools that are really out. A cell may map only one upstream.
   const limited: UpstreamID[] = []
   for (const upstream of order) {
@@ -134,6 +139,7 @@ export async function routeTier(
       const required = ccProtocolFor(entry.endpoints)
       if (!required) {
         lastUnsupported = `${upstreamModel} cannot be called by this gateway`
+        declaredOut++
         continue
       }
       upstreamProtocol = required
@@ -142,11 +148,13 @@ export async function routeTier(
       if (!entry) {
         // No Go catalog means no declaration, and guessing one would be capability probing.
         lastUnsupported = `${upstreamModel} has no API declaration`
+        declaredOut++
         continue
       }
       const required = goProtocolFor(entry.apis)
       if (!required) {
         lastUnsupported = `${upstreamModel} declares no usable API`
+        declaredOut++
         continue
       }
       upstreamProtocol = required
@@ -155,7 +163,10 @@ export async function routeTier(
     // the shape it speaks back. A cell therefore behaves the same on /v1, /anthropic/v1 and
     // /google/v1beta even when its model only exists on one of them.
     const route = upstreamRoute(upstream, upstreamProtocol, upstreamModel)
-    if (!route) continue
+    if (!route) {
+      declaredOut++
+      continue
+    }
     const pool = context.deps.pools[upstream]
     const keys = pool.candidates(parsed.tier, sessionKey)
     if (keys.length === 0) {
@@ -171,6 +182,7 @@ export async function routeTier(
     const body = rewriteTierBody(text, upstreamModel, mapped.effort, clientProtocol, upstreamProtocol)
     const shape: ResponseShape = { client: clientProtocol, upstream: upstreamProtocol as ChatProtocol }
     if (request.signal?.aborted) throw context.clientAbort()
+    attempted++
     const response = await context.race({
       request,
       route,
@@ -178,7 +190,9 @@ export async function routeTier(
       modelID: parsed.tier,
       body: body.length ? body : original,
       keys,
-      shape: sameShape(shape) ? undefined : shape,
+      // Always passed: the reply is rebuilt through the IR even when both sides happen to speak
+      // the same shape. Handing `undefined` here skipped the response-side normalizer entirely.
+      shape,
     })
     // 429/503 means this whole pool is out, so the mapped Command Code cell is the only chance
     // left. Keep the upstream retry hint: if the fallback has no key either, the caller still needs
@@ -187,7 +201,9 @@ export async function routeTier(
     lastLimited = retryAfterSeconds(response.headers) ?? lastLimited
     limited.push(upstream)
   }
-  if (lastUnsupported && order.length === 1) {
+  if (attempted === 0 && declaredOut > 0) {
+    // Requirement A4.2: nothing on this cell could even be attempted, because every mapped model
+    // declared no usable API. That is a 4xx, not a 503: retrying cannot help.
     return jsonResponse({ error: { type: "UnsupportedModel", message: lastUnsupported } }, 400)
   }
   // Name only the pools that actually reported themselves limited: a cell with one mapped

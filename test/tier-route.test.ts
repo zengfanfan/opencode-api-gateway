@@ -328,7 +328,10 @@ describe("tier routing", () => {  test("uses the Go model and writes its effort 
       deps(value, async (input) => {
         urls.push((input as Request).url)
         bodies.push(await (input as Request).text())
-        return new Response("{}", { status: 200, headers: { "content-type": "application/json" } })
+        // A real Gemini reply: a body the gateway cannot read is a 502, so the stub has to be one.
+        return Response.json({
+          candidates: [{ content: { role: "model", parts: [{ text: "ok" }] }, finishReason: "STOP", index: 0 }],
+        })
       }, geminiOnly),
     )
     // The Google base carries the model in the path, so strength comes from the cell's own effort
@@ -509,6 +512,93 @@ describe("translated cells", () => {
     const reply = (await response.json()) as any
     expect(reply.type).toBe("message")
     expect(reply.content[0]).toEqual({ type: "text", text: "ok" })
+  })
+})
+
+describe("routing decisions a cell must not improvise", () => {
+  test("a cell whose every mapped model declares nothing usable is a 4xx, not a 5xx", async () => {
+    // Requirement A4.2. 503 would send the caller into a retry loop that can never succeed.
+    const value = setup(1, 1)
+    // Both halves mapped to a model that declares nothing, so there is no endpoint to try.
+    value.store.tiers.opus.high.go = { id: "silent", effort: "max" }
+    value.store.tiers.opus.high.cc = { id: "silent", effort: "max" }
+    const proxy = createProxy(
+      deps(value, async () => {
+        throw new Error("no upstream may be contacted")
+      }, [{ id: "silent", name: "Silent", apis: [] }]),
+    )
+    const response = await proxy(request(value.store, "opus#high"), target)
+    expect(response.status).toBe(400)
+    expect(((await response.json()) as any).error.type).toBe("UnsupportedModel")
+  })
+
+  test("a cell with one unusable half still tries the other", async () => {
+    // The Go model declares nothing, but the Command Code half is fine, so the cell must answer.
+    const value = setup(1, 1)
+    const seen: string[] = []
+    const proxy = createProxy(
+      deps(value, async (input) => {
+        seen.push((input as Request).url)
+        return sse()
+      }, [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: [] }]),
+    )
+    const response = await proxy(request(value.store, "opus#high"), target)
+    expect(response.status).toBe(200)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toContain("commandcode")
+  })
+
+  test("a Go 429 falls through to the Command Code half", async () => {
+    // Requirement A4.3: 429 means this pool is out, not that the cell cannot serve.
+    const value = setup(1, 1)
+    const seen: string[] = []
+    const proxy = createProxy(
+      deps(value, async (input) => {
+        const url = (input as Request).url
+        seen.push(url)
+        if (url.includes("opencode.ai")) {
+          return new Response("limited", { status: 429, headers: { "retry-after": "7" } })
+        }
+        return sse()
+      }),
+    )
+    const response = await proxy(request(value.store, "opus#high"), target)
+    expect(response.status).toBe(200)
+    expect(seen).toHaveLength(2)
+    expect(seen[0]).toContain("opencode.ai")
+    expect(seen[1]).toContain("commandcode")
+  })
+
+  test("one pool never tries a second model or a second endpoint for the same request", async () => {
+    // Requirement A4.4: no candidate chain. Whatever the cell maps is what gets called, once.
+    const value = setup(2)
+    const seen: string[] = []
+    const proxy = createProxy(
+      deps(value, async (input) => {
+        seen.push((input as Request).url)
+        return sse()
+      }),
+    )
+    await proxy(request(value.store, "opus#high"), target)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toContain("/chat/completions")
+    expect(seen[0]).not.toContain("/messages")
+  })
+
+  test("the same request hits the same endpoint every time", async () => {
+    // Requirement A4.6: a model declaring several APIs must not pick one at random.
+    const value = setup(1)
+    const seen: string[] = []
+    const proxy = createProxy(
+      deps(value, async (input) => {
+        seen.push((input as Request).url)
+        return sse()
+      }, [{ id: "deepseek-v4.1-flash", name: "DeepSeek", apis: ["chat-completions", "messages"] }]),
+    )
+    for (let run = 0; run < 3; run++) await proxy(request(value.store, "opus#high"), target)
+    expect(new Set(seen).size).toBe(1)
+    // `messages` outranks `chat-completions` in the declaration order, so that is what it picks.
+    expect(seen[0]).toContain("/messages")
   })
 })
 
