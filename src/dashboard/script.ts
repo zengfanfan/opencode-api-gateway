@@ -149,13 +149,46 @@ export const scriptJs = `(() => {
     const fallback = {};
     for (const item of value.tierMeta.strengths) fallback[item.id] = item.effort;
     for (const tier of value.tierMeta.tiers) {
+      let first = true;
       for (const strength of value.tierMeta.strengths) {
         const slot = (value.tiers[tier.id] || {})[strength.id] || { go: null, cc: null };
         const goSlot = slot.go || { id: null, effort: null };
         const ccSlot = slot.cc || { id: null, effort: null };
         const row = document.createElement("tr");
         const tierCell = document.createElement("td");
-        tierCell.textContent = tier.label;
+        if (first) {
+          // The name covers all three strengths, so only the first row of the group carries it.
+          const input = document.createElement("input");
+          input.value = tier.name;
+          input.required = true;
+          input.maxLength = 24;
+          input.setAttribute("aria-label", tier.label + " name");
+          input.className = "tier-name";
+          const saveName = async () => {
+            const name = input.value.trim();
+            if (!name || name === tier.name) {
+              input.value = tier.name;
+              return;
+            }
+            try {
+              await json("/admin/tier-names", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ tier: tier.id, name }),
+              });
+              message(tier.label + " renamed to " + name + ".", "ok");
+              await loadConfig().catch(() => {});
+            } catch (error) {
+              message(error.message, "bad");
+              input.value = tier.name;
+            }
+          };
+          input.addEventListener("change", saveName);
+          input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") input.blur();
+          });
+          tierCell.append(input);
+        }
         const strengthCell = document.createElement("td");
         strengthCell.textContent = strength.label;
         const goCell = document.createElement("td");
@@ -205,10 +238,12 @@ export const scriptJs = `(() => {
 
         row.append(tierCell, strengthCell, goCell, goEffortCell, ccCell, ccEffortCell);
         body.append(row);
+        first = false;
       }
     }
     $("tiersMeta").textContent =
-      "Each cell sends its own model and effort. A model that lists no efforts receives no reasoning_effort. " +
+      "The Tier name is the model id a client sends, and it covers all three strengths. " +
+      "Each cell sends its own model and effort; a model that lists no efforts receives no reasoning_effort. " +
       "The Low/Medium/High position only decides which cell OpenCode picked.";
   }
 

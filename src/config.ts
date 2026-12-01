@@ -1,17 +1,11 @@
 import { homedir } from "node:os"
 import { isAbsolute, resolve } from "node:path"
-import { DEFAULT_TIER_NAMES, TIER_DISPLAY, type TierID } from "./tiers"
 
 export interface Options {
   /** False skips the whole gateway: no server, no models, no upstream requests. */
   enabled: boolean
   port: number
   dataFile: string
-  /**
-   * What each tier is called, cheapest first. These are the model ids a client asks for, so they
-   * are configurable: a vendor product name makes the model answer as that vendor.
-   */
-  tierNames: Record<TierID, string>
   hedgeDelayMs: number
   attemptTimeoutMs: number
   reasoningBudgetMs: number
@@ -36,8 +30,6 @@ export interface RawOptions {
   enabled?: unknown
   port?: unknown
   dataFile?: unknown
-  /** Either an object keyed by tier, or a comma-separated list cheapest first. */
-  tierNames?: unknown
   hedgeDelayMs?: unknown
   attemptTimeoutMs?: unknown
   reasoningBudgetMs?: unknown
@@ -81,59 +73,6 @@ export function resolveDataFile(input: string, cwd = process.cwd(), home = homed
   return isAbsolute(expanded) ? resolve(expanded) : resolve(cwd, expanded)
 }
 
-/**
- * Reads the tier names. Accepts either `{ storm: "x", gale: "y", breeze: "z" }` or a
- * comma-separated list cheapest first (`"cheap,middle,strong"`).
- *
- * A name has to be usable as a model id and as a URL segment, and it must not collide with a
- * strength or another tier, so an unusable entry falls back to its default with a warning rather
- * than breaking the whole gateway.
- */
-function parseTierNames(raw: unknown, warnings: string[]): Record<TierID, string> {
-  const names: Record<TierID, string> = { ...DEFAULT_TIER_NAMES }
-  if (raw === undefined) return names
-  const byTier: Partial<Record<TierID, unknown>> = {}
-  if (typeof raw === "string") {
-    const parts = raw.split(",").map((part) => part.trim())
-    if (parts.length !== TIER_DISPLAY.length) {
-      warnings.push(`tierNames must list ${TIER_DISPLAY.length} names, cheapest first; using defaults`)
-      return names
-    }
-    TIER_DISPLAY.forEach((tier, index) => (byTier[tier] = parts[index]))
-  } else if (typeof raw === "object" && raw !== null) {
-    Object.assign(byTier, raw)
-  } else {
-    warnings.push("tierNames must be an object or a comma-separated string; using defaults")
-    return names
-  }
-  const seen = new Set<string>()
-  for (const tier of TIER_DISPLAY) {
-    const value = byTier[tier]
-    if (value === undefined) continue
-    if (typeof value !== "string" || !value.trim()) {
-      warnings.push(`tierNames.${tier} is not a name; using ${DEFAULT_TIER_NAMES[tier]}`)
-      continue
-    }
-    const name = value.trim()
-    // A model id goes in a URL and in a variant name, so the safe set is deliberately narrow.
-    if (!/^[a-z][a-z0-9-]{0,23}$/.test(name)) {
-      warnings.push(`tierNames.${tier} must start with a letter and use a-z, 0-9 and -; using ${DEFAULT_TIER_NAMES[tier]}`)
-      continue
-    }
-    if (name === "low" || name === "medium" || name === "high") {
-      warnings.push(`tierNames.${tier} collides with a strength name; using ${DEFAULT_TIER_NAMES[tier]}`)
-      continue
-    }
-    if (seen.has(name)) {
-      warnings.push(`tierNames.${tier} repeats another tier's name; using ${DEFAULT_TIER_NAMES[tier]}`)
-      continue
-    }
-    seen.add(name)
-    names[tier] = name
-  }
-  return names
-}
-
 export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), carried: string[] = []): Config {
   // A fallback re-parses with defaults; carrying the earlier reasons keeps them visible.
   const warnings: string[] = [...carried]
@@ -162,7 +101,6 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
   }
   const dataFileInput = typeof raw?.dataFile === "string" && raw.dataFile.trim() ? raw.dataFile : DEFAULT_DATA_FILE
   const dataFile = resolveDataFile(dataFileInput, cwd)
-  const tierNames = parseTierNames(raw?.tierNames, warnings)
   const enabled = bool("enabled")
   const port = int("port", 1, 65535)
   const hedgeDelayMs = int("hedgeDelayMs", 1_000, 30_000)
@@ -193,7 +131,6 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
         enabled,
         port,
         dataFile,
-        tierNames,
         hedgeDelayMs: DEFAULTS.hedgeDelayMs,
         attemptTimeoutMs: DEFAULTS.attemptTimeoutMs,
         reasoningBudgetMs: DEFAULTS.reasoningBudgetMs,
@@ -216,7 +153,6 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
         enabled,
         port,
         dataFile,
-        tierNames,
         hedgeDelayMs: DEFAULTS.hedgeDelayMs,
         attemptTimeoutMs: DEFAULTS.attemptTimeoutMs,
         reasoningBudgetMs: DEFAULTS.reasoningBudgetMs,
@@ -239,7 +175,6 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
     enabled,
     port,
     dataFile,
-    tierNames,
     hedgeDelayMs,
     attemptTimeoutMs,
     reasoningBudgetMs: effectiveReasoning,

@@ -14,7 +14,7 @@ import {
 import { randomBytes, randomUUID } from "node:crypto"
 import { basename, dirname, join } from "node:path"
 import type { UpstreamID } from "./upstream-id"
-import { defaultTiers, validateTiers, type TierTable } from "./tiers"
+import { TIER_IDS, defaultTiers, validateTiers, type TierID, type TierTable } from "./tiers"
 
 export const MAX_DATA_BYTES = 1024 * 1024
 
@@ -35,6 +35,11 @@ export interface DataFile {
   keys: StoredKey[]
   /** Breeze/Gale/Storm x Low/Medium/High -> upstream model ids. */
   tiers: TierTable
+  /**
+   * What each tier is called, when it is not the default. Stored here rather than in the plugin
+   * options so the page can rename a tier without editing `opencode.json` and restarting.
+   */
+  tierNames?: Partial<Record<TierID, string>>
 }
 
 export type FileRead =
@@ -74,6 +79,7 @@ export function validateData(value: unknown): DataFile | undefined {
   const enabled = data.version === 3 ? (data.enabled as boolean) : true
   const tiers = data.version === 3 ? validateTiers(data.tiers) : defaultTiers()
   if (!tiers) return undefined
+  const tierNames = readTierNames(data.tierNames)
   const keys: StoredKey[] = []
   const ids = new Set<string>()
   for (const item of data.keys) {
@@ -99,7 +105,22 @@ export function validateData(value: unknown): DataFile | undefined {
       ...(workspaceID === undefined ? {} : { workspaceID }),
     })
   }
-  return { version: 3, enabled, clientKey: data.clientKey, keys, tiers }
+  return { version: 3, enabled, clientKey: data.clientKey, keys, tiers, ...(tierNames ? { tierNames } : {}) }
+}
+
+/**
+ * Reads the saved tier names. Only the shape is checked here; whether a name is usable is decided
+ * by the store, so the rule lives in one place.
+ */
+function readTierNames(value: unknown): Partial<Record<TierID, string>> | undefined {
+  if (typeof value !== "object" || value === null) return undefined
+  const source = value as Record<string, unknown>
+  const names: Partial<Record<TierID, string>> = {}
+  for (const tier of TIER_IDS) {
+    const name = source[tier]
+    if (typeof name === "string" && name.trim()) names[tier] = name.trim()
+  }
+  return Object.keys(names).length ? names : undefined
 }
 
 export function readDataFile(path: string): FileRead {

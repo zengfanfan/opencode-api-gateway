@@ -6,6 +6,7 @@ import { Gateway } from "../src/gateway"
 import { parseOptions } from "../src/config"
 import { Pool } from "../src/pool"
 import { Store } from "../src/store"
+import { defaultTiers } from "../src/tiers"
 import { UsagePoller } from "../src/usage"
 import type { AdminContext } from "../src/admin"
 import type { GatewayInfo, ProviderStatus } from "../src/status"
@@ -278,6 +279,35 @@ describe("gateway routes", () => {
     // Choosing a different model through a script that only sends the id must not lose the effort.
     const result = (await (await save({ tier: "storm", strength: "high", go: "claude-haiku-5-5" })).json()) as any
     expect(result.tiers.storm.high.go).toEqual({ id: "claude-haiku-5-5", effort: "max" })
+  })
+
+  test("renames a tier and rejects a name that would make one unreachable", async () => {
+    const { store } = tempStore()
+    const { gateway } = await start(store)
+    const rename = (body: unknown) =>
+      fetch(`${base(gateway)}/admin/tier-names`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      })
+
+    const ok = (await (await rename({ tier: "gale", name: "mid" })).json()) as any
+    expect(ok.tierNames.gale).toBe("mid")
+    expect(store.tierNames.gale).toBe("mid")
+    // The stored mapping must not have moved: a rename is not a reconfiguration.
+    expect(store.tiers.gale).toEqual(defaultTiers().gale)
+
+    // A name the page would show must actually work, so these are errors rather than fallbacks.
+    expect((await rename({ tier: "gale", name: "haiku" })).status).toBe(400)
+    expect((await rename({ tier: "storm", name: "mid" })).status).toBe(400)
+    expect((await rename({ tier: "storm", name: "low" })).status).toBe(400)
+    expect((await rename({ tier: "storm", name: "" })).status).toBe(400)
+    expect((await rename({ tier: "nope", name: "fine" })).status).toBe(400)
+    expect(store.tierNames.storm).toBe("opus")
+
+    // Putting the default back is always allowed.
+    const back = (await (await rename({ tier: "gale", name: "sonnet" })).json()) as any
+    expect(back.tierNames.gale).toBe("sonnet")
   })
 
   test("rejects non-json admin writes and bad paths", async () => {

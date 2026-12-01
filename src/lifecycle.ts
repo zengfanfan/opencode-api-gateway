@@ -398,13 +398,12 @@ async function ensureRegistrations(ctx: Context): Promise<void> {
 }
 
 /**
- * The tier names the provider registers under. The active server's own config is the source, so a
- * rename is visible to the model selector without restarting the catalog machinery.
+ * The tier names the provider registers under. The stored names are the source, so a rename on the
+ * config page is visible to the model selector without a restart.
  */
 function providerTierNames(): Record<TierID, string> {
   const state = getState()
-  const active = state.activePort === undefined ? undefined : state.servers.get(state.activePort)
-  return active?.config.tierNames ?? DEFAULT_TIER_NAMES
+  return state.stores.get(state.activeStoreKey ?? "")?.store.tierNames ?? DEFAULT_TIER_NAMES
 }
 
 async function ensureRegistrationsNow(ctx: Context): Promise<void> {

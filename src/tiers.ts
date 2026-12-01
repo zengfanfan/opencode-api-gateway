@@ -12,13 +12,13 @@ export const TIER_DISPLAY = ["breeze", "gale", "storm"] as const satisfies reado
 
 /**
  * What a tier is called unless the user renames it. These names are also the model ids a client
- * asks for, so they are the one thing a user must be able to change: a vendor product name makes a
- * model answer as that vendor (OpenCode writes the name into the system prompt).
+ * asks for, so they are the one thing a user can change: a vendor product name makes a model
+ * answer as that vendor (OpenCode writes the name into the system prompt).
  */
 export const DEFAULT_TIER_NAMES: Record<TierID, string> = {
-  breeze: "breeze",
-  gale: "gale",
-  storm: "storm",
+  breeze: "haiku",
+  gale: "sonnet",
+  storm: "opus",
 }
 
 /**
@@ -30,6 +30,10 @@ export const LEGACY_TIER_IDS: Record<string, TierID> = {
   haiku: "breeze",
   sonnet: "gale",
   opus: "storm",
+  // The neutral names this gateway used for a while; kept so a saved config keeps resolving.
+  breeze: "breeze",
+  gale: "gale",
+  storm: "storm",
 }
 
 /** The names a client may currently ask for: the configured one, plus any historical alias. */
@@ -137,6 +141,26 @@ export function isTierID(value: unknown): value is TierID {
 export function tierFromName(value: unknown, names: Record<TierID, string> = DEFAULT_TIER_NAMES): TierID | undefined {
   if (typeof value !== "string") return undefined
   return tierNames(names)[value]
+}
+
+/**
+ * Why one tier name is unacceptable, or undefined when it is fine.
+ *
+ * The name becomes a model id and a URL segment, so the allowed set is narrow on purpose. Colliding
+ * with a strength would make `low` ambiguous between a tier and a strength, and colliding with a
+ * name some other tier already answers to would make one of them unreachable.
+ */
+export function tierNameProblem(name: string, tier: TierID, others: string[]): string | undefined {
+  // A tier may always keep its own key or answer to a name that already resolves to it: putting the
+  // default back must never be an error.
+  if (name === tier || LEGACY_TIER_IDS[name] === tier) return undefined
+  if (!/^[a-z][a-z0-9-]{0,23}$/.test(name)) {
+    return "must start with a letter and use only a-z, 0-9 and -"
+  }
+  if (name === "low" || name === "medium" || name === "high") return "collides with a strength name"
+  if (others.includes(name)) return "is already used by another tier"
+  if (name in LEGACY_TIER_IDS) return "is reserved for another tier"
+  return undefined
 }
 
 export function isStrengthID(value: unknown): value is StrengthID {

@@ -17,7 +17,7 @@ import { KeyError, StoreError, type KeyErrorCode, type StoreErrorCode } from "./
 import { readOrCreateData, type RecoveryHooks, type StoreRecovery } from "./store-recovery"
 import { logFailure } from "./log"
 import { maskKey } from "./redact"
-import { defaultTiers, type StrengthID, type TierID, type TierSlot, type TierTable } from "./tiers"
+import { DEFAULT_TIER_NAMES, TIER_IDS, defaultTiers, tierNameProblem, type StrengthID, type TierID, type TierSlot, type TierTable } from "./tiers"
 import type { UpstreamID } from "./upstream-id"
 
 export const MAX_KEYS_PER_UPSTREAM = 20
@@ -149,6 +149,22 @@ export class Store {
   /** Always a full table; a v1/v2 file gets the shipping defaults during migration. */
   get tiers(): TierTable {
     return this.data?.tiers ?? defaultTiers()
+  }
+
+  /** Always every tier: an unnamed or unusable one answers to its default. */
+  get tierNames(): Record<TierID, string> {
+    const names = { ...DEFAULT_TIER_NAMES }
+    for (const tier of TIER_IDS) {
+      const saved = this.data?.tierNames?.[tier]
+      if (saved && !tierNameProblem(saved, tier, [])) names[tier] = saved
+    }
+    return names
+  }
+
+  setTierName(tier: TierID, name: string): void {
+    this.mutate((data) => {
+      data.tierNames = { ...data.tierNames, [tier]: name }
+    })
   }
 
   setTier(tier: TierID, strength: StrengthID, slot: TierSlot): void {

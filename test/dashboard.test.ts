@@ -302,7 +302,7 @@ function configFixture() {  return {
       ],
     },
     tierMeta: {
-      tiers: [{ id: "storm", label: "Storm" }],
+      tiers: [{ id: "storm", name: "opus", label: "Opus" }],
       strengths: [{ id: "low", label: "Low", effort: "low" }],
     },
     tiers: {

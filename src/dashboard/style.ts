@@ -40,6 +40,7 @@ input[readonly] { opacity: 0.9; }
 select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; appearance: none; -webkit-appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) center, calc(100% - 11px) center; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
 select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 #tiers select { min-width: 130px; }
+#tiers input.tier-name { min-width: 110px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 button { padding: 8px 14px; border: 0; border-radius: 8px; background: var(--accent); color: white; font: inherit; cursor: pointer; }
 button.secondary { background: transparent; color: var(--text); border: 1px solid var(--line); }
 button:disabled { opacity: 0.5; cursor: default; }

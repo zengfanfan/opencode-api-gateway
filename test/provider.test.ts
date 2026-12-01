@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createProviderTransform, effortFor, effortOfVariant, mapBaseURL } from "../src/provider"
-import { TIER_DISPLAY, TIER_IDS, tierLabel, validateTiers } from "../src/tiers"
+import { DEFAULT_TIER_NAMES, TIER_DISPLAY, TIER_IDS, tierLabel, validateTiers } from "../src/tiers"
 import { Store } from "../src/store"
 import { emptyProviderStatus } from "../src/status"
 import type { ProviderEditor } from "@opencode/plugin/promise/provider"
@@ -144,7 +144,7 @@ describe("provider transform", () => {
     const result = run(tempStore())
     expect(result.added).toHaveLength(1)
     const models = result.added[0]!.models
-    expect(models.map((model) => model.id)).toEqual(["storm", "gale", "breeze"])
+    expect(models.map((model) => model.id)).toEqual(["opus", "sonnet", "haiku"])
     for (const model of models) {
       expect(model.variants.map((variant: any) => variant.id)).toEqual(["low", "medium", "high"])
       expect(model.settings.baseURL).toBe("http://127.0.0.1:19891/v1")
@@ -176,7 +176,7 @@ describe("provider transform", () => {
     store.setTier("breeze", "medium", off)
     store.setTier("breeze", "high", off)
     const result = run(store)
-    expect(result.added[0]!.models.map((model) => model.id)).toEqual(["storm", "gale"])
+    expect(result.added[0]!.models.map((model) => model.id)).toEqual(["opus", "sonnet"])
   })
 
   test("offers each model with the efforts it actually accepts", () => {
@@ -372,12 +372,12 @@ describe("tier table persistence", () => {
     expect(tiers?.breeze.low.go).toEqual({ id: "deepseek-v4.1-pro", effort: "high" })
   })
 
-  test("the tiers carry no vendor product name", () => {
-    // A model told it is called one of these answers as that vendor. The names are the whole point
-    // of the rename, so a regression here would be silent and only visible in a chat.
+  test("the default names are Haiku / Sonnet / Opus, and the internal keys never move", () => {
+    // The name is what a client asks for and what OpenCode writes into the system prompt. Stored
+    // keys stay fixed so renaming a tier never moves a user's configuration.
     expect([...TIER_IDS]).toEqual(["storm", "gale", "breeze"])
     expect(TIER_DISPLAY).toEqual(["breeze", "gale", "storm"])
-    const labels = TIER_DISPLAY.map((tier) => tierLabel(tier))
-    expect(labels).toEqual(["Breeze", "Gale", "Storm"])
+    expect(DEFAULT_TIER_NAMES).toEqual({ breeze: "haiku", gale: "sonnet", storm: "opus" })
+    expect(TIER_DISPLAY.map((tier) => tierLabel(tier))).toEqual(["Haiku", "Sonnet", "Opus"])
   })
 })

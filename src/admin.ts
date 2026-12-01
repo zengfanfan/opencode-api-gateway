@@ -16,10 +16,12 @@ import {
   STRENGTH_IDS,
   STRENGTH_LABELS,
   TIER_DISPLAY,
+  TIER_IDS,
   STRENGTH_EFFORT,
   isStrengthID,
   isTierID,
   tierLabel,
+  tierNameProblem,
   type TierModel,
   type TierSlot,
 } from "./tiers"
@@ -126,6 +128,9 @@ export async function handleAdmin(
     }
     if (url.pathname === "/admin/tiers" && request.method === "POST") {
       return await setTier(request, context)
+    }
+    if (url.pathname === "/admin/tier-names" && request.method === "POST") {
+      return await setTierName(request, context)
     }
     if (url.pathname === "/admin/keys" && request.method === "POST") {
       return await addKey(request, context)
@@ -305,8 +310,8 @@ function configResponse(context: AdminContext): unknown {
       tiers: TIER_DISPLAY.map((tier) => ({
         // `id` is the internal key used by the store; `name` is what a client sends.
         id: tier,
-        name: context.config.tierNames[tier],
-        label: tierLabel(tier, context.config.tierNames),
+        name: context.store.tierNames[tier],
+        label: tierLabel(tier, context.store.tierNames),
       })),
       strengths: STRENGTH_IDS.map((strength) => ({
         id: strength,
@@ -423,6 +428,27 @@ async function setTier(request: Request, context: AdminContext): Promise<Respons
   context.store.setTier(input.tier, input.strength, slot)
   context.onKeysChanged()
   return jsonResponse({ ok: true, tiers: context.store.tiers })
+}
+
+/**
+ * Renames one tier. The name is required and rejected rather than defaulted, because it is the
+ * model id a client sends: a silent fallback would leave the page showing a name that does not work.
+ */
+async function setTierName(request: Request, context: AdminContext): Promise<Response> {
+  const body = await requireJson(request)
+  if (typeof body !== "object" || body === null) throw new HttpError(400, "InvalidRequest", "Body must be an object")
+  const input = body as Record<string, unknown>
+  if (!isTierID(input.tier)) throw new HttpError(400, "InvalidRequest", "tier must be breeze, gale or storm")
+  if (typeof input.name !== "string" || !input.name.trim()) throw new HttpError(400, "InvalidRequest", "name is required")
+  const name = input.name.trim()
+  const names = context.store.tierNames
+  const others = TIER_IDS.filter((tier) => tier !== input.tier).map((tier) => names[tier])
+  const problem = tierNameProblem(name, input.tier, others)
+  if (problem) throw new HttpError(400, "InvalidRequest", `name ${problem}`)
+  context.store.setTierName(input.tier, name)
+  // The model selector registers models by name, so a rename needs the same reload a tier change does.
+  context.onKeysChanged()
+  return jsonResponse({ ok: true, tierNames: context.store.tierNames })
 }
 
 /**

@@ -15,7 +15,7 @@ const PACKAGE = process.env.PLUGIN_PACKAGE ?? resolve(import.meta.dir, "..")
 const CLI = resolve(import.meta.dir, "../../../cli/src/index.ts")
 const MONOREPO = await Bun.file(CLI).exists()
 const PASSWORD = "gateway-e2e-password"
-const MODEL = "opencode-api-gateway/cheap"
+const MODEL = "opencode-api-gateway/haiku"
 
 /** What the fake upstream received, so a check can assert on the wire instead of the reply. */
 interface Received {
@@ -85,14 +85,7 @@ async function prepare(upstreamPort: number) {
     JSON.stringify(
       {
         $schema: "https://opencode.ai/config.json",
-        plugins: [
-          {
-            package: PACKAGE,
-            // Renamed on purpose: the checks below assert the client-visible names come from here,
-            // not from the internal tier keys.
-            options: { port: gatewayPort, dataFile, tierNames: "cheap,mid,strong" },
-          },
-        ],
+        plugins: [{ package: PACKAGE, options: { port: gatewayPort, dataFile } }],
         provider: {
           "opencode-go": {
             name: "Test Go",
@@ -222,10 +215,10 @@ async function main() {
     {
       const openai = (await (await fetch(`${base}/v1/models`, { headers: auth })).json()) as any
       const ids = (openai.data ?? []).map((item: any) => item.id)
-      check("the list shows the configured tier names", ids.length > 0, JSON.stringify(ids))
+      check("the list shows the tier names", ids.length > 0, JSON.stringify(ids))
       check(
-        "the names come from the configuration, not the internal keys",
-        ids.every((id: string) => ["cheap", "mid", "strong"].includes(id)),
+        "the names are the defaults, not the internal keys",
+        ids.every((id: string) => ["haiku", "sonnet", "opus"].includes(id)),
         JSON.stringify(ids),
       )
       check("no upstream model id or cc- prefix leaks", !/deepseek|cc-/.test(JSON.stringify(openai)))
@@ -234,9 +227,9 @@ async function main() {
       const anthropicIds = (anthropic.data ?? []).map((item: any) => item.id)
       check("both shapes list the same tiers", JSON.stringify(anthropicIds) === JSON.stringify(ids), JSON.stringify(anthropicIds))
 
-      check("a renamed tier is fetchable by name", (await fetch(`${base}/v1/models/mid`, { headers: auth })).status === 200)
+      check("a tier is fetchable by name", (await fetch(`${base}/v1/models/sonnet`, { headers: auth })).status === 200)
       check(
-        "the internal key is not a client name once renamed",
+        "the internal key is not a client-facing model",
         (await fetch(`${base}/v1/models/gale`, { headers: auth })).status === 404,
       )
       check(
@@ -247,19 +240,56 @@ async function main() {
 
       const meta = (await (await fetch(`${base}/admin/config`, { headers: auth })).json()) as any
       check(
-        "the config page is told the configured names",
-        JSON.stringify(meta.tierMeta.tiers.map((item: any) => item.name)) === JSON.stringify(["cheap", "mid", "strong"]),
+        "the config page is told the names",
+        JSON.stringify(meta.tierMeta.tiers.map((item: any) => item.name)) === JSON.stringify(["haiku", "sonnet", "opus"]),
         JSON.stringify(meta.tierMeta.tiers),
       )
     }
 
+    console.log("\nrenaming a tier from the config page")
+    {
+      const rename = (body: unknown) =>
+        fetch(`${base}/admin/tier-names`, {
+          method: "POST",
+          headers: { ...auth, "content-type": "application/json" },
+          body: JSON.stringify(body),
+        })
+
+      const saved = await rename({ tier: "gale", name: "mid" })
+      check("the rename is accepted", saved.status === 200, String(saved.status))
+
+      const ids = ((await (await fetch(`${base}/v1/models`, { headers: auth })).json()) as any).data.map(
+        (item: any) => item.id,
+      )
+      check("the list shows the new name", ids.includes("mid") && !ids.includes("sonnet"), JSON.stringify(ids))
+      check("the other tiers keep their names", ids.includes("haiku") && ids.includes("opus"), JSON.stringify(ids))
+      check("the new name is fetchable", (await fetch(`${base}/v1/models/mid`, { headers: auth })).status === 200)
+
+      // The old client keeps working: the previous name still resolves to the same tier.
+      const old = await post("/v1/chat/completions", {
+        model: "sonnet",
+        messages: [{ role: "user", content: "hi" }],
+        max_tokens: 8,
+      })
+      check("a stale client still reaches its tier", old.status === 200, String(old.status))
+
+      const clash = await rename({ tier: "storm", name: "mid" })
+      check("a name another tier owns is rejected", clash.status === 400, String(clash.status))
+      const blank = await rename({ tier: "storm", name: "  " })
+      check("a blank name is rejected", blank.status === 400, String(blank.status))
+
+      // Put it back so the rest of the run and any later run see the defaults.
+      const restored = await rename({ tier: "gale", name: "sonnet" })
+      check("the rename can be undone", restored.status === 200, String(restored.status))
+    }
+
     console.log("\nendpoints")
     {
-      const gemini = await post("/google/v1beta/models/cheap:generateContent", { contents: [] })
+      const gemini = await post("/google/v1beta/models/haiku:generateContent", { contents: [] })
       check("the removed Gemini entry is a 404", gemini.status === 404, String(gemini.status))
 
       for (const path of ["/v1/embeddings", "/v1/completions", "/anthropic/v1/messages/count_tokens"]) {
-        const response = await post(path, { model: "cheap", input: "hi" })
+        const response = await post(path, { model: "haiku", input: "hi" })
         check(`${path} is refused`, response.status === 400, String(response.status))
       }
     }
@@ -290,7 +320,7 @@ async function main() {
     {
       const before = fake.received.length
       const response = await post("/v1/chat/completions", {
-        model: "cheap",
+        model: "haiku",
         messages: [{ role: "user", content: "hi" }],
         stream: true,
         // Fields the IR does not carry. None of them may reach the upstream.
@@ -309,7 +339,7 @@ async function main() {
       }
       check(
         "the mapped model name was written",
-        typeof body.model === "string" && body.model !== "cheap" && body.model.length > 0,
+        typeof body.model === "string" && body.model !== "haiku" && body.model.length > 0,
         String(body.model),
       )
       check("the upstream-only reply field was dropped", !text.includes("system_fingerprint"))

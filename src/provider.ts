@@ -112,11 +112,12 @@ export function createProviderTransform(deps: ProviderDeps) {
       const variants = tierVariants(tiers, tier)
       // The model selector and the HTTP list answer the same question, so they answer it the
       // same way: a tier is offered only when a mapped model declares an API we can speak.
+      const names = deps.tierNames?.() ?? DEFAULT_TIER_NAMES
       if (!tierUsable(tier, tiers, declarations)) {
-        skipped.push(`${tierLabel(tier, deps.tierNames?.())} (not usable)`)
+        skipped.push(`${tierLabel(tier, names)} (not usable)`)
         continue
       }
-      const name = deps.tierNames?.()[tier] ?? DEFAULT_TIER_NAMES[tier]
+      const name = names[tier] ?? DEFAULT_TIER_NAMES[tier]
       if (used.has(name)) continue
       used.add(name)
       models.push({
@@ -125,7 +126,7 @@ export function createProviderTransform(deps: ProviderDeps) {
         modelID: name as Model.ID,
         providerID: GATEWAY_ID as unknown as Provider.ID,
         type: "chat",
-        name: tierLabel(tier, deps.tierNames?.()),
+        name: tierLabel(tier, names),
         package: "@opencode/ai/providers/openai-compatible",
         settings: {
           baseURL: providerBase ?? `http://127.0.0.1:${port}/v1`,

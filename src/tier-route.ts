@@ -97,7 +97,7 @@ export async function routeTier(
       {
         error: {
           type: "UnsupportedModel",
-          message: `${tierLabel(parsed.tier, context.deps.config.tierNames)} tiers are served on the chat endpoints; ${action} is not supported on a tier model`,
+          message: `${tierLabel(parsed.tier, context.deps.store.tierNames)} tiers are served on the chat endpoints; ${action} is not supported on a tier model`,
         },
       },
       400,
@@ -110,7 +110,7 @@ export async function routeTier(
       {
         error: {
           type: "TierUnconfigured",
-          message: `${tierLabel(parsed.tier, context.deps.config.tierNames)} ${STRENGTH_LABELS[parsed.strength]} has no model configured`,
+          message: `${tierLabel(parsed.tier, context.deps.store.tierNames)} ${STRENGTH_LABELS[parsed.strength]} has no model configured`,
         },
       },
       503,
@@ -232,7 +232,7 @@ export async function routeTier(
     {
       error: {
         type: "NoUsableKey",
-        message: `No usable key for ${tierLabel(parsed.tier, context.deps.config.tierNames)} ${STRENGTH_LABELS[parsed.strength]}`,
+        message: `No usable key for ${tierLabel(parsed.tier, context.deps.store.tierNames)} ${STRENGTH_LABELS[parsed.strength]}`,
       },
     },
     503,
