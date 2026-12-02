@@ -23,6 +23,14 @@ import {
 
 export const GATEWAY_ID = "opencode-api-gateway"
 export const GATEWAY_NAME = "OpenCode API Gateway"
+
+/**
+ * OpenCode 注册这两个 provider 时用的 id。转换器从这两个 provider 读取模型，所以值必须和
+ * OpenCode 的注册表一致：对不上就一个模型都读不到。
+ */
+export const OPENCODE_PROVIDER_ID = "opencode-go"
+export const COMMANDCODE_PROVIDER_ID = "commandcode"
+
 const ALLOWED_PREFIXES = [
   ["/inference/go/openai/v1", "/v1"],
   ["/inference/go/anthropic/v1", "/anthropic/v1"],
@@ -69,7 +77,7 @@ export function mapBaseURL(source: string | undefined, port: number | undefined)
 
 export function createProviderTransform(deps: ProviderDeps) {
   return (editor: ProviderEditor): void => {
-    const source = editor.get("opencode-opencode")
+    const source = editor.get(OPENCODE_PROVIDER_ID)
     const port = deps.activePort()
     const store = deps.store(deps.activeStoreKey())
     const status: ProviderStatus = emptyProviderStatus()
@@ -95,7 +103,7 @@ export function createProviderTransform(deps: ProviderDeps) {
     }
     status.models = {
       opencode: modelsOf(source?.models, (id) => !declarations.ready || modelUsable("opencode", id, declarations)),
-      commandcode: modelsOf(editor.get("commandcode")?.models, (id) => !declarations.ready || modelUsable("commandcode", id, declarations)),
+      commandcode: modelsOf(editor.get(COMMANDCODE_PROVIDER_ID)?.models, (id) => !declarations.ready || modelUsable("commandcode", id, declarations)),
     }
     if (port === undefined) {
       status.error = "No active gateway port"

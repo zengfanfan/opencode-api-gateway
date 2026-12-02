@@ -5,6 +5,7 @@ import { join } from "node:path"
 import type { Context } from "@opencode/plugin/promise/plugin"
 import type { ProviderEditor } from "@opencode/plugin/promise/provider"
 import { Store } from "../src/store"
+import { OPENCODE_PROVIDER_ID } from "../src/provider"
 import {
   lifecycleSnapshotForTests,
   resetLifecycleForTests,
@@ -32,7 +33,7 @@ function model() {
   return {
     id: "m1",
     modelID: "m1",
-    providerID: "opencode-opencode",
+    providerID: OPENCODE_PROVIDER_ID,
     name: "m1",
     type: "chat",
     settings: { baseURL: "https://opencode.ai/inference/go/openai/v1" },
@@ -53,9 +54,9 @@ function fakeContext(directory = ""): {
   stats: { reloads: number }
 } {
   const providers = new Map<string, { info: any; models: Map<string, any> }>()
-  providers.set("opencode-opencode", {
+  providers.set(OPENCODE_PROVIDER_ID, {
     info: {
-      id: "opencode-opencode",
+      id: OPENCODE_PROVIDER_ID,
       name: "OpenCode",
       activation: "enabled",
       package: "@opencode/ai/providers/openai-compatible",

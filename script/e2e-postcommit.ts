@@ -11,11 +11,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { Store } from "../src/store"
+import { OPENCODE_PROVIDER_ID } from "../src/provider"
 import { OpenCode } from "../../../client/src/promise/index.ts"
 
 const PACKAGE = process.env.PLUGIN_PACKAGE ?? resolve(import.meta.dir, "..")
 const CLI = resolve(import.meta.dir, "../../../cli/src/index.ts")
-const MODEL = "opencode-api-gateway/storm"
+const MODEL = "opencode-api-gateway/haiku"
 const PASSWORD = "gateway-e2e-password"
 const PROMPT = "Reply with exactly: hello gateway"
 const TITLE_FRAME = "Here is the first message of the conversation"
@@ -173,7 +174,7 @@ async function prepare(scenario: Scenario, upstreamPort: number): Promise<Prepar
         $schema: "https://opencode.ai/config.json",
         plugins: [{ package: PACKAGE, options: { port: gatewayPort, dataFile } }],
         provider: {
-          "opencode-opencode": {
+          [OPENCODE_PROVIDER_ID]: {
             name: "Test OpenCode",
             package: "@opencode/ai/providers/openai-compatible",
             settings: { apiKey: "source", baseURL: "https://opencode.ai/inference/go/openai/v1" },

@@ -132,12 +132,9 @@ export function isStrengthID(value: unknown): value is StrengthID {
 }
 
 /**
- * Reads a persisted tier table. The earlier shape stored bare model ids, so it is upgraded here to
- * the model+effort shape instead of failing: a user file written by the previous version keeps
- * working. Any cell that cannot be understood fails the whole table.
- *
- * The keys were renamed once, so a file written before that is read by its old keys and produces
- * the shipped ones.
+ * Reads a persisted tier table. A file may store bare model ids or the model+effort shape, and may
+ * use earlier tier keys; all of those are upgraded here instead of failing, so an existing user
+ * file keeps working. Any cell that cannot be understood fails the whole table.
  */
 export function validateTiers(value: unknown): TierTable | undefined {
   if (typeof value !== "object" || value === null) return undefined

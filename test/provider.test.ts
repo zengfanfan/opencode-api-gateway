@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createProviderTransform, effortFor, effortOfVariant, mapBaseURL } from "../src/provider"
+import { COMMANDCODE_PROVIDER_ID, OPENCODE_PROVIDER_ID, createProviderTransform, effortFor, effortOfVariant, mapBaseURL } from "../src/provider"
 import { DEFAULT_TIER_LABELS, TIER_IDS, tierLabel, validateTiers } from "../src/tiers"
 import { Store } from "../src/store"
 import { emptyProviderStatus } from "../src/status"
@@ -85,10 +85,10 @@ function editorStub(claudeVariants?: any[]): {
   const editor = {
     list: () => [],
     get: (id: string) => {
-      if (id === "opencode-opencode") {
+      if (id === OPENCODE_PROVIDER_ID) {
         return {
           provider: {
-            id: "opencode-opencode",
+            id: OPENCODE_PROVIDER_ID,
             name: "OpenCode",
             activation: "enabled",
             package: "@opencode/ai/providers/openai-compatible",
@@ -97,7 +97,7 @@ function editorStub(claudeVariants?: any[]): {
           models,
         }
       }
-      if (id === "commandcode") {
+      if (id === COMMANDCODE_PROVIDER_ID) {
         return {
           provider: {
             id: "commandcode",
@@ -138,6 +138,15 @@ function run(store: Store, port = 19891): { added: Array<{ info: any; models: an
   transform(stub.editor)
   return stub
 }
+
+describe("provider ids", () => {
+  test("match the ids OpenCode registers", () => {
+    // The transform reads models from these providers. A value that does not match leaves it with
+    // nothing to read, so both are pinned here rather than only used through the constants.
+    expect(OPENCODE_PROVIDER_ID).toBe("opencode-go")
+    expect(COMMANDCODE_PROVIDER_ID).toBe("commandcode")
+  })
+})
 
 describe("provider transform", () => {
   test("registers exactly three tiers, each with three strengths", () => {

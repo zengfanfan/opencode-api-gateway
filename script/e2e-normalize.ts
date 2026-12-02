@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { Store } from "../src/store"
+import { OPENCODE_PROVIDER_ID } from "../src/provider"
 
 const PACKAGE = process.env.PLUGIN_PACKAGE ?? resolve(import.meta.dir, "..")
 // The CLI only exists inside the monorepo; a standalone install points at the one on PATH.
@@ -87,7 +88,7 @@ async function prepare(upstreamPort: number) {
         $schema: "https://opencode.ai/config.json",
         plugins: [{ package: PACKAGE, options: { port: gatewayPort, dataFile } }],
         provider: {
-          "opencode-opencode": {
+          [OPENCODE_PROVIDER_ID]: {
             name: "Test OpenCode",
             package: "@opencode/ai/providers/openai-compatible",
             settings: { apiKey: "source", baseURL: "https://opencode.ai/inference/go/openai/v1" },
@@ -229,8 +230,8 @@ async function main() {
 
       check("a tier is fetchable by name", (await fetch(`${base}/v1/models/sonnet`, { headers: auth })).status === 200)
       check(
-        "the internal key is not a client-facing model",
-        (await fetch(`${base}/v1/models/gale`, { headers: auth })).status === 404,
+        "a display label is not a model id",
+        (await fetch(`${base}/v1/models/Haiku`, { headers: auth })).status === 404,
       )
       check(
         "an upstream model id is a 404",

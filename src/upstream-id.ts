@@ -3,9 +3,8 @@ export type UpstreamID = "opencode" | "commandcode"
 export const UPSTREAM_IDS: readonly UpstreamID[] = ["opencode", "commandcode"]
 
 /**
- * Two inference hosts, named after the product that runs them. `opencode.ai` is the OpenCode host;
- * `commandcode.ai` is the CommandCode host. Neither is named after a subscription plan: `Go` is a
- * plan both companies sell, so it says nothing about which host a request goes to.
+ * The two inference hosts: `opencode` is opencode.ai, `commandcode` is commandcode.ai. The id names
+ * the product that serves the request; a subscription plan is not a host.
  */
 export const UPSTREAM_LABELS: Record<UpstreamID, string> = {
   opencode: "opencode.ai",
