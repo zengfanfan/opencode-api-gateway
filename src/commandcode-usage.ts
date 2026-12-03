@@ -297,27 +297,19 @@ function describe(credits: Credits, subscription: Subscription | null): string |
   return `${name}$${remaining.toFixed(2)} credits left`
 }
 
+/**
+ * The plan's display name, taken from the subscription's own `planId`. The API names the plan
+ * exactly (`individual-go`, `individual-goat`, `individual-pro`), so no lookup table is needed:
+ * drop the account prefix and any version suffix and title-case the words. Every future plan,
+ * and every key with a different plan, then shows its own name without a code change.
+ */
 function planLabel(planID: string): string {
-  const normalized = planID.toLowerCase().replace(/_/g, "-")
-  const known: Array<[string, string]> = [
-    ["individual-go-v1", "Go"],
-    ["individual-go", "Go"],
-    ["individual-goat", "GOAT"],
-    ["individual-pro-v1", "Pro"],
-    ["individual-pro", "Pro"],
-    ["individual-provider", "Provider"],
-    ["individual-max", "Max"],
-    ["individual-ultra", "Ultra"],
-    ["teams-pro", "Teams Pro"],
-  ]
-  // Longest prefix wins: "individual-goat" also starts with "individual-go", but it is its own plan.
-  const match = known
-    .filter(([prefix]) => normalized.startsWith(prefix))
-    .sort((a, b) => b[0].length - a[0].length)[0]
-  if (match) return match[1]
-  return normalized
+  return planID
+    .toLowerCase()
     .replace(/^individual-/, "")
-    .split("-")
+    .replace(/-v\d+$/, "")
+    .split(/[-_]/)
+    .filter(Boolean)
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ")
 }

@@ -27,9 +27,9 @@ export const pageHtml = `<!doctype html>
       <section class="card">
         <h2>Quota</h2>
         <div class="bars">
-          <div><span>Rolling</span><strong id="rollingText">-</strong><div class="bar"><i id="rollingBar"></i></div></div>
-          <div><span>Weekly</span><strong id="weeklyText">-</strong><div class="bar"><i id="weeklyBar"></i></div></div>
-          <div><span>Monthly</span><strong id="monthlyText">-</strong><div class="bar"><i id="monthlyBar"></i></div></div>
+          <div><span>Rolling</span><strong id="rollingText">-</strong><span class="muted" id="rollingReset"></span><div class="bar"><i id="rollingBar"></i></div></div>
+          <div><span>Weekly</span><strong id="weeklyText">-</strong><span class="muted" id="weeklyReset"></span><div class="bar"><i id="weeklyBar"></i></div></div>
+          <div><span>Monthly</span><strong id="monthlyText">-</strong><span class="muted" id="monthlyReset"></span><div class="bar"><i id="monthlyBar"></i></div></div>
         </div>
         <p class="muted" id="quotaMeta"></p>
       </section>

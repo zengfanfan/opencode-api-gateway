@@ -55,12 +55,27 @@ describe("CommandCode usage", () => {
     expect(result.note).toBe("Pro plan · $17.00 credits left")
   })
 
-  test("shows GOAT instead of matching the shorter Go prefix", async () => {
+  test("shows the plan the subscription names, not a shorter plan it happens to start with", async () => {
     const result = await fetchCcUsage("cmd_key", makeFetcher({
       "/alpha/billing/subscriptions": () =>
         new Response(JSON.stringify({ data: { planId: "individual-goat", status: "active", currentPeriodStart: SINCE, currentPeriodEnd: UNTIL } }), { status: 200 }),
     }))
-    expect(result.note).toBe("GOAT plan · $17.00 credits left")
+    expect(result.note).toBe("Goat plan · $17.00 credits left")
+  })
+
+  test("every plan id is read as itself, so a future plan needs no code change", async () => {
+    const planNote = async (planId: string) => {
+      const result = await fetchCcUsage("cmd_key", makeFetcher({
+        "/alpha/billing/subscriptions": () =>
+          new Response(JSON.stringify({ data: { planId, status: "active", currentPeriodStart: SINCE, currentPeriodEnd: UNTIL } }), { status: 200 }),
+      }))
+      return result.note
+    }
+    expect(await planNote("individual-go")).toBe("Go plan · $17.00 credits left")
+    expect(await planNote("individual-go-v1")).toBe("Go plan · $17.00 credits left")
+    expect(await planNote("individual-ultra")).toBe("Ultra plan · $17.00 credits left")
+    expect(await planNote("teams-pro")).toBe("Teams Pro plan · $17.00 credits left")
+    expect(await planNote("individual-hyper")).toBe("Hyper plan · $17.00 credits left")
   })
 
   test("a monthly window with no period end reports no reset instead of a date", async () => {

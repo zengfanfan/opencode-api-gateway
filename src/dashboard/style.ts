@@ -52,8 +52,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .pill.bad { color: var(--bad); border-color: var(--bad); }
 .muted { color: var(--muted); font-size: 12px; }
 .bars { display: grid; gap: 10px; }
-.bars > div { display: grid; grid-template-columns: 90px 1fr; gap: 8px; align-items: center; }
-.bars strong { grid-column: 2; grid-row: 1; justify-self: end; font-variant-numeric: tabular-nums; }
+/* strong is the percentage, the muted span is the countdown; both sit right, on one baseline. */
+.bars > div { display: grid; grid-template-columns: 90px 1fr auto; gap: 8px; align-items: baseline; }
+.bars strong { justify-self: end; font-weight: 400; font-variant-numeric: tabular-nums; }
+.bars span.muted { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bar { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .bar i { display: block; height: 100%; width: 0; background: var(--ok); }
 .bar i.near { background: var(--warn); }
@@ -62,8 +64,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .key { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
 .key-head { display: flex; gap: 8px; align-items: center; }
 .key-head .key-title { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.key-bars { display: grid; gap: 6px; }
-.key-bars .bar { height: 6px; }
+/* The key's own three windows share one grid, so every countdown lines up on the right edge. */
+.key-bars { display: grid; gap: 6px; grid-template-columns: max-content minmax(60px, 1fr) auto; align-items: baseline; }
+/* The summary rule spans all columns; inside a card each bar occupies its own middle cell. */
+.key-bars .bar { grid-column: auto; height: 6px; }
+.key-reset { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 
 /* Config key list: a plain list where each row is one key. */
 .keylist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
@@ -73,14 +78,16 @@ button:disabled { opacity: 0.5; cursor: default; }
 .keyrow.is-warn { box-shadow: inset 3px 0 0 var(--warn); }
 .keyrow .grip { color: var(--muted); cursor: grab; font-size: 14px; line-height: 1; user-select: none; }
 .keyrow .order { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 1.2em; text-align: right; }
-.keyrow-main { display: grid; gap: 0; min-width: 0; }
+/* Two text lines (21px title + 18px masked) set the resting height; the editor's inputs are
+   shorter, so this keeps the row from shrinking when it opens. */
+.keyrow-main { display: grid; gap: 0; min-width: 0; min-height: 39px; align-content: center; }
 .keyrow-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .keyrow-masked { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .keyrow-actions { display: flex; gap: 4px; }
 .keyrow-actions button { padding: 3px 8px; font-size: 12px; }
-.keyrow-actions button.danger { color: var(--bad); border-color: var(--bad); }
 .keyrow-actions button.icon { width: 26px; height: 26px; padding: 0; }
-/* Everything being edited stays on the one row the list already uses. */
+/* Everything being edited stays on the one row the list already uses. The row keeps a fixed
+   height in both states, so opening the editor does not resize the list. */
 .keyrow.editing .keyrow-main { display: flex; gap: 6px; min-width: 0; }
 .keyrow.editing .keyrow-main input { flex: 1 1 0; min-width: 70px; padding: 5px 8px; font-size: 12px; }
 .keylist:empty::after { content: "No keys yet."; display: block; padding: 14px; color: var(--muted); text-align: center; }

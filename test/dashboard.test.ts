@@ -203,6 +203,60 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     expect(styleCss).not.toContain(".keyedit-workspace { grid-column")
   })
 
+  test("an unchanged poll leaves every key row in place", async () => {
+    const page = new StubDocument()
+    const keys = [
+      { id: "k1", label: "OpenCode #1", masked: "oc_•••", upstream: "opencode", status: "ok", order: 0, usage: null },
+    ]
+    await withStubDom(page, configFixture(), keys, async () => {
+      const list = page.node("keyList")
+      const before = [...list.children]
+      expect(before).toHaveLength(1)
+      const rebuildsBefore = page.rebuilds
+      // Two more polls with the same payload: the nodes survive and nothing is rebuilt at all.
+      await page.poll()
+      await page.poll()
+      expect([...list.children]).toEqual(before)
+      expect(list.children[0]).toBe(before[0])
+      expect(page.rebuilds).toBe(rebuildsBefore)
+    })
+  })
+
+  test("a changed key rebuilds only its own row", async () => {
+    const page = new StubDocument()
+    const keys = [
+      { id: "k1", label: "One", masked: "a•••", upstream: "opencode", status: "ok", order: 0, usage: null },
+      { id: "k2", label: "Two", masked: "b•••", upstream: "commandcode", status: "ok", order: 1, usage: null },
+    ]
+    await withStubDom(page, configFixture(), keys, async () => {
+      const list = page.node("keyList")
+      const first = list.children[0]
+      const second = list.children[1]
+      // Mutated in place: the stub's fetch closes over this very array.
+      keys.splice(1, 1, { ...keys[1]!, status: "invalid" })
+      await page.poll()
+      // The untouched row keeps its node; only the changed one is rebuilt.
+      expect(list.children[0]).toBe(first)
+      expect(list.children[1]).not.toBe(second)
+    })
+  })
+
+  test("the edit row keeps its height, and delete is not styled as danger", () => {
+    // Two text lines set the resting height; the editor must not shrink below it.
+    expect(styleCss).toMatch(/\.keyrow-main\s*\{[^}]*min-height:\s*\d+px/)
+    expect(styleCss).not.toContain("button.danger")
+    expect(scriptJs).not.toContain('classList.add("danger")')
+  })
+
+  test("the reset countdown is plain text on the right, not bold", () => {
+    expect(styleCss).toMatch(/\.bars strong\s*\{[^}]*font-weight:\s*400/)
+    expect(pageHtml).toContain('id="rollingReset"')
+    expect(pageHtml).toContain('id="weeklyReset"')
+    expect(pageHtml).toContain('id="monthlyReset"')
+    expect(styleCss).toMatch(/\.key-bars\s*\{[^}]*grid-template-columns:/)
+    expect(styleCss).toContain(".key-reset")
+  })
+
   test("the Home key list has no edit controls and the Config one does", async () => {
     const page = new StubDocument()
     const fixture = configFixture()
@@ -269,6 +323,10 @@ async function withStubDom(
   scope.document = page
   scope.location = { pathname: "/", search: "", hash: "" }
   scope.history = { replaceState: () => undefined }
+  scope.setInterval = (callback: () => void) => {
+    page.tick = callback
+    return 0
+  }
   scope.fetch = async (url: string, init?: { body?: unknown }) => {
     page.calls.push({ url, body: typeof init?.body === "string" ? init.body : undefined })
     const body = url.endsWith("/usage")
@@ -276,7 +334,6 @@ async function withStubDom(
       : fixture
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
   }
-  scope.setInterval = () => 0
   try {
     new Function(scriptJs)()
     await Bun.sleep(100)
@@ -328,6 +385,8 @@ class StubDocument {
   readonly selects: StubNode[] = []
   /** Every fetch the script made, so a test can assert on what it asked the admin API for. */
   readonly calls: Array<{ url: string; body?: string }> = []
+  /** How many containers were emptied and rebuilt; a poll that changes nothing must add none. */
+  rebuilds = 0
   readonly #nodes = new Map<string, StubNode>()
 
   node(id: string): StubNode {
@@ -401,6 +460,15 @@ class StubDocument {
     return [...this.#nodes.values()].flatMap(walk)
   }
 
+  /** The poll callback the script registered, so a test can run one idle tick. */
+  tick: (() => void) | undefined = undefined
+
+  /** Runs one scheduled poll and lets its fetch resolve, the way the 5s timer would. */
+  async poll(): Promise<void> {
+    this.tick?.()
+    await Bun.sleep(50)
+  }
+
   createElement(tag: string): StubNode {
     const created = new StubNode(this, "", tag)
     if (tag === "select") this.selects.push(created)
@@ -431,6 +499,8 @@ class StubNode {
   /** The script assigns this directly, so the stub has to keep it to be clickable. */
   onclick: (() => void) | null = null
   #query: StubNode | undefined
+  /** The container this node was appended to; `remove()` needs it to detach correctly. */
+  #parent: StubNode | undefined
   /** Listeners the script attached, keyed by event type. */
   readonly listeners = new Map<string, (event: unknown) => void>()
 
@@ -481,7 +551,11 @@ class StubNode {
   /** Replacing textContent on a select clears its options, as it does in a real DOM. */
   set textContent(next: string) {
     this.#text = next
-    if (next === "") this.children.length = 0
+    if (next === "") {
+      // A container that clears its children is rebuilding from scratch; tests count that.
+      if (this.children.length > 0) this.#document.rebuilds++
+      this.children.length = 0
+    }
   }
 
   get textContent(): string {
@@ -490,10 +564,33 @@ class StubNode {
 
   append(...nodes: StubNode[]): void {
     this.children.push(...nodes)
+    for (const node of nodes) node.#parent = this
   }
 
   appendChild(node: StubNode): void {
     this.append(node)
+  }
+
+  /** Mirrors `container.insertBefore(node, ref)`: inserts at ref's position, or at the end. */
+  insertBefore(node: StubNode, reference: StubNode): void {
+    const at = this.children.indexOf(reference)
+    this.children.splice(at < 0 ? this.children.length : at, 0, node)
+    node.#parent = this
+  }
+
+  /** Mirrors `node.remove()`: detaches this node from its parent. */
+  remove(): void {
+    const parent = this.#parent
+    if (!parent) return
+    const at = parent.children.indexOf(this)
+    if (at >= 0) parent.children.splice(at, 1)
+    this.#parent = undefined
+  }
+
+  /** Mirrors `node.remove()`: detaches this node from its parent. */
+  remove(): void {
+    const at = this.children.indexOf(this)
+    if (at >= 0) this.children.splice(at, 1)
   }
 
   querySelector(): StubNode {

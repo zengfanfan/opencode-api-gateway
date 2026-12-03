@@ -5,9 +5,10 @@ export const scriptJs = `(() => {
   let usage = null;
   let timer = null;
   let catalog = { opencode: [], commandcode: [] };
-  // The 5s poll must not tear down a row the user is editing or a node an inspector is watching.
+  // The 5s poll must not tear down a row the user is editing.
   let editing = false;
-  let lastUsage = "";
+  // The model table is rebuilt only when its own data changes, not on every page refresh.
+  let lastTiers = "";
 
 
   function message(text, kind) {
@@ -30,16 +31,23 @@ export const scriptJs = `(() => {
   function setBar(id, window) {
     const bar = $(id + "Bar");
     const text = $(id + "Text");
+    const note = $(id + "Reset");
     if (!window) {
-      bar.style.width = "0";
-      bar.className = "";
-      text.textContent = "-";
+      if (bar.style.width !== "0%") bar.style.width = "0%";
+      if (bar.className) bar.className = "";
+      setText(text, "-");
+      setText(note, "");
+      delete note.dataset.resetsAt;
       return;
     }
-    bar.style.width = Math.max(0, Math.min(100, window.percent)) + "%";
-    bar.className = window.percent >= 90 ? "limited" : window.percent >= 70 ? "near" : "";
-    const reset = window.resetsAt ? " · resets in " + duration(window.resetsAt - Date.now()) : "";
-    text.textContent = window.percent.toFixed(1) + "%" + reset;
+    const width = Math.max(0, Math.min(100, window.percent)) + "%";
+    if (bar.style.width !== width) bar.style.width = width;
+    const kind = window.percent >= 90 ? "limited" : window.percent >= 70 ? "near" : "";
+    if (bar.className !== kind) bar.className = kind;
+    setText(text, window.percent.toFixed(1) + "%");
+    // The countdown ticks without new data, so it reads its own deadline and is left alone here.
+    note.dataset.resetsAt = String(window.resetsAt || "");
+    refreshReset(note);
   }
 
   function duration(ms) {
@@ -55,19 +63,33 @@ export const scriptJs = `(() => {
     text.className = "pill " + (enabled ? "ok" : "warn");
   }
 
+  /** Writes a text node only when the value really changed, so the DOM stays untouched when idle. */
+  function setText(node, value) {
+    const next = String(value);
+    if (node.textContent !== next) node.textContent = next;
+  }
+
   function renderConfig(value) {
     config = value;
     catalog = value.catalog || { opencode: [], commandcode: [] };
-    $("version").textContent = "v" + value.version;
-    $("baseURL").value = value.baseURLs.openai;
-    $("anthropicURL").textContent = value.baseURLs.anthropic;
-    $("geminiURL").textContent = value.baseURLs.gemini;
-    $("clientKey").value = value.clientKey || "(store unavailable)";
+    setText($("version"), "v" + value.version);
+    const baseURL = $("baseURL");
+    if (baseURL.value !== value.baseURLs.openai) baseURL.value = value.baseURLs.openai;
+    setText($("anthropicURL"), value.baseURLs.anthropic);
+    setText($("geminiURL"), value.baseURLs.gemini);
+    const clientKey = $("clientKey");
+    const key = value.clientKey || "(store unavailable)";
+    if (clientKey.value !== key) clientKey.value = key;
     $("copyURL").disabled = !value.clientKey;
     $("copyKey").disabled = !value.clientKey;
     renderState(value.enabled !== false);
     renderStore(value.store);
-    renderTiers(value);
+    // The model table is a big DOM subtree; it is only rebuilt when its data actually changes.
+    const tiersKey = JSON.stringify([value.tiers, value.tierMeta, value.catalog]);
+    if (tiersKey !== lastTiers) {
+      lastTiers = tiersKey;
+      renderTiers(value);
+    }
   }
 
   function renderStore(store) {
@@ -285,6 +307,36 @@ export const scriptJs = `(() => {
     return button;
   }
 
+  /**
+   * Rebuilds only the rows whose content changed. An idle poll therefore leaves the list alone,
+   * and a row an inspector is watching keeps its element.
+   */
+  function syncList(container, items, render, signature) {
+    const previous = new Map();
+    for (const child of [...container.children]) previous.set(child.dataset.id, child);
+    const wanted = items.map((item, index) => {
+      const sig = signature(item, index);
+      const old = previous.get(item.id);
+      if (old && old._sig === sig) return old;
+      const node = render(item, index);
+      node.dataset.id = item.id;
+      node._sig = sig;
+      return node;
+    });
+    // Drop every old node the new list no longer uses: a removed key, or a row that was rebuilt.
+    const keep = new Set(wanted);
+    for (const old of previous.values()) {
+      if (!keep.has(old)) old.remove();
+    }
+    // Put each wanted node at its index; a node already there is not touched at all.
+    wanted.forEach((node, index) => {
+      if (container.children[index] === node) return;
+      const current = container.children[index];
+      if (current) container.insertBefore(node, current);
+      else container.append(node);
+    });
+  }
+
   /** Home: a read-only card with the key's own quota bars. */
   function renderKeyQuota(item, index) {
     const card = document.createElement("div");
@@ -314,23 +366,27 @@ export const scriptJs = `(() => {
     if (item.usage) {
       const bars = document.createElement("div");
       bars.className = "key-bars";
+      const resets = [];
       for (const name of ["rolling", "weekly", "monthly"]) {
         const meter = item.usage[name];
         if (!meter) continue;
-        const row = document.createElement("div");
-        const label = document.createElement("span");
         const value = Math.min(100, Math.max(0, meter.percent));
-        const reset = meter.resetsAt ? " · resets in " + duration(meter.resetsAt - Date.now()) : "";
-        label.textContent = name + ": " + value.toFixed(0) + "%" + reset;
+        const label = document.createElement("span");
+        label.textContent = name + ": " + value.toFixed(0) + "%";
         const bar = document.createElement("div");
         bar.className = "bar";
         const fill = document.createElement("i");
         fill.style.width = value + "%";
         fill.className = value >= 90 ? "limited" : value >= 70 ? "near" : "";
         bar.append(fill);
-        row.append(label, bar);
-        bars.append(row);
+        const reset = document.createElement("span");
+        reset.className = "muted key-reset";
+        reset.dataset.resetsAt = String(meter.resetsAt || "");
+        reset.textContent = meter.resetsAt ? "resets in " + duration(meter.resetsAt - Date.now()) : "";
+        bars.append(label, bar, reset);
+        resets.push(reset);
       }
+      card._resetNodes = resets;
       if (bars.childElementCount > 0) card.append(bars);
     }
 
@@ -396,7 +452,6 @@ export const scriptJs = `(() => {
     down.setAttribute("aria-label", "Move " + item.label + " down");
     down.onclick = () => move(item.id, 1);
     const remove = iconButton("M9 3h6l1 2h4v2H4V5h4l1-2ZM6 9h12l-1 12H7L6 9Z", "Delete " + item.label, () => removeKey(item.id));
-    remove.classList.add("danger");
     const edit = iconButton(
       "M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25ZM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z",
       "Edit " + item.label,
@@ -491,30 +546,60 @@ export const scriptJs = `(() => {
 
   function renderUsage(value) {
     usage = value;
-    $("keysMeta").textContent =
+    setText(
+      $("keysMeta"),
       value.keys.length + " key(s)." +
-      (value.updatedAt ? " Updated " + new Date(value.updatedAt).toLocaleString() + "." : "");
+        (value.updatedAt ? " Updated " + new Date(value.updatedAt).toLocaleString() + "." : ""),
+    );
     // Never rebuild while an edit is open: the poll would wipe the form every 5 seconds.
     if (editing) return;
-    // The poll returns the same payload between upstream refreshes. Rebuilding then would throw
-    // away whatever element the user is inspecting for no visible change.
-    const stamp = JSON.stringify([value.keys, value.combined]);
-    if (stamp === lastUsage) return;
-    lastUsage = stamp;
     // All keys count, whichever platform they belong to; each window is averaged on its own.
     setBar("rolling", value.combined.rolling);
     setBar("weekly", value.combined.weekly);
     setBar("monthly", value.combined.monthly);
     const total = value.keys.length;
     const available = value.keys.filter((k) => k.status !== "limited" && k.status !== "invalid" && k.status !== "unavailable").length;
-    $("quotaMeta").textContent =
-      available + " of " + total + " key(s) usable. Each bar is the average of every key's own window, so keys sharing one account add no quota.";
-    const view = $("keysView");
-    view.textContent = "";
-    value.keys.forEach((item, index) => view.append(renderKeyQuota(item, index)));
-    const list = $("keyList");
-    list.textContent = "";
-    value.keys.forEach((item, index) => list.append(renderKeyRow(item, index)));
+    setText(
+      $("quotaMeta"),
+      available + " of " + total + " key(s) usable. Each bar is the average of every key's own window, so keys sharing one account add no quota.",
+    );
+    // Only rows that changed are replaced; an idle poll and a reorder both leave the DOM in place.
+    syncList($("keysView"), value.keys, renderKeyQuota, keySignature);
+    syncList($("keyList"), value.keys, renderKeyRow, keySignature);
+    // The countdown is the one value that moves while nothing else does, so refresh just its text.
+    updateCountdowns();
+  }
+
+  /** Rewrites every visible countdown in place; rows are never rebuilt for a passing minute. */
+  function updateCountdowns() {
+    for (const id of ["rolling", "weekly", "monthly"]) {
+      refreshReset($(id + "Reset"));
+    }
+    for (const container of [$("keysView"), $("keyList")]) {
+      for (const child of container.children) {
+        for (const node of child._resetNodes || []) refreshReset(node);
+      }
+    }
+  }
+
+  function refreshReset(node) {
+    const at = Number(node.dataset.resetsAt);
+    setText(node, at ? "resets in " + duration(at - Date.now()) : "");
+  }
+
+  /** Everything a key row or card shows; a row is rebuilt only when this string changes. */
+  function keySignature(item, index) {
+    return JSON.stringify([
+      index,
+      item.label,
+      item.masked,
+      item.upstream,
+      item.status,
+      item.usageNote,
+      item.error,
+      item.workspaceID,
+      item.usage,
+    ]);
   }
 
   async function loadConfig() {
@@ -527,8 +612,6 @@ export const scriptJs = `(() => {
   }
 
   async function refresh() {
-    // Explicit actions must always repaint, even when the usage payload itself did not change.
-    lastUsage = "";
     try {
       await loadConfig();
       await loadUsage();
@@ -707,7 +790,11 @@ export const scriptJs = `(() => {
   function schedule() {
     if (timer) clearInterval(timer);
     timer = setInterval(() => {
-      if (!document.hidden && !editing) loadUsage().catch(() => {});
+      if (document.hidden || editing) return;
+      // The countdown moves every minute even when no data does; the list itself is only rebuilt
+      // when a row's data actually changed, which renderUsage decides row by row.
+      updateCountdowns();
+      loadUsage().catch(() => {});
     }, 5000);
   }
 
