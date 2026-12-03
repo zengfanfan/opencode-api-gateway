@@ -29,6 +29,8 @@ export interface ConsumeInput {
   shape?: ResponseShape
   /** Keys to scrub from any log line this stream writes. */
   secrets?: readonly string[]
+  /** Called with each upstream event's data so callers can read response metadata. */
+  onData?: (data: string) => void
 }
 
 /**
@@ -64,6 +66,7 @@ export async function consumeSse(input: ConsumeInput): Promise<StreamResult> {
       controller: input.controller,
       shape: input.shape,
       secrets: input.secrets,
+      onData: input.onData,
     })
     return {
       kind: "commit",
@@ -84,6 +87,7 @@ export async function consumeSse(input: ConsumeInput): Promise<StreamResult> {
       const events = parser.push(value)
       for (const event of events) {
         input.armAttempt()
+        input.onData?.(event.data)
         const verdict = classifyEvent(input.protocol, event)
         if (verdict.kind === "error") {
           const status = verdict.status

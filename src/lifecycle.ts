@@ -12,8 +12,10 @@ import { createProviderTransform, GATEWAY_ID } from "./provider"
 import { createClientKeyHook } from "./client-key"
 import { CommandcodeCatalog, emptyCatalogView } from "./catalog"
 import { OpencodeCatalog } from "./opencode-catalog"
+import { PlanProbe } from "./plan-probe"
 import { refreshCatalogs, refreshKeyedCatalog, stopCatalogs } from "./catalogs"
 import type { AdminContext } from "./admin"
+import { getState, type GlobalState, type ServerState } from "./lifecycle-state"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
 import { DEFAULT_TIER_LABELS, type TierID } from "./tiers"
 import type { TimerHandle } from "./clock"
@@ -21,76 +23,8 @@ import { UPSTREAM_IDS, type UpstreamID } from "./upstream-id"
 import { addressInUse, isAddressInUse, portHasListener, probeGateway } from "./probe"
 import { logNote } from "./log"
 
-interface StoreRecord {
-  store: Store
-  started: boolean
-}
-
-interface ServerState {
-  port: number
-  configuredPort: number
-  storeKey: string
-  config: Config
-  pools: Record<UpstreamID, Pool>
-  pollers: Record<UpstreamID, UsagePoller>
-  gateway?: Gateway
-  refs: number
-  owner: boolean
-  roleOwner: boolean
-  reused: boolean
-  cleaned: boolean
-  initializing: boolean
-  watchdog?: TimerHandle
-  graceTimer?: TimerHandle
-}
-
-interface PollerRecord {
-  pollers: Record<UpstreamID, UsagePoller>
-  pools: Record<UpstreamID, Pool>
-}
-
-interface Registrations {
-  transform: Registration
-  hook: Registration
-  refs: number
-  ctx: Context
-}
-
-interface GlobalState {
-  servers: Map<number, ServerState>
-  stores: Map<string, StoreRecord>
-  pollers: Map<string, PollerRecord>
-  /** One registration set per OpenCode location; reloading one location must not drop another. */
-  registrations: Map<string, Registrations>
-  catalog?: CommandcodeCatalog
-  /** The OpenCode model declarations, kept parallel to the catalog above. */
-  opencodeCatalog?: OpencodeCatalog
-  activePort?: number
-  activeStoreKey?: string
-  providerStatuses: Map<number, ProviderStatus>
-  reloadTimer?: TimerHandle
-}
-
-// Bump this symbol whenever the in-process state shape changes. OpenCode can hot-reload
-// plugins without restarting the process, and old state would otherwise crash the new code.
-const KEY = Symbol.for("opencode-api-gateway:v2")
 let graceMs = 30_000
 
-function getState(): GlobalState {
-  const root = globalThis as unknown as Record<symbol, GlobalState | undefined>
-  let state = root[KEY]
-  if (!state) {
-    state = {
-      servers: new Map(),
-      stores: new Map(),
-      pollers: new Map(),
-      registrations: new Map(),
-      providerStatuses: new Map(),
-    }
-    root[KEY] = state
-  }
-  return state
-}
 
 export function lifecycleSnapshotForTests(): {
   servers: Array<{ port: number; refs: number; owner: boolean; reused: boolean; storeKey: string }>
@@ -130,10 +64,12 @@ export async function resetLifecycleForTests(): Promise<void> {
   for (const server of state.servers.values()) {
     if (server.watchdog) clearInterval(server.watchdog)
     if (server.graceTimer) clearTimeout(server.graceTimer)
+    server.planProbe?.stop()
     await server.gateway?.stop(true).catch(() => undefined)
   }
   for (const record of state.pollers.values()) {
     for (const poller of Object.values(record.pollers)) poller.stop()
+    record.planProbe?.stop()
   }
   stopCatalogs(state)
   for (const item of state.registrations.values()) {
@@ -217,6 +153,13 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
     cleaned: false,
     initializing: !store.available,
   }
+  // The probe reads the plan for whichever pool actually serves traffic; ensurePoller owns its
+  // start/stop alongside the usage pollers.
+  serverState.planProbe = new PlanProbe({
+    pool: pools.opencode,
+    catalog: () => state.opencodeCatalog?.current() ?? [],
+    refreshCatalog: () => state.opencodeCatalog?.refresh() ?? Promise.resolve(),
+  })
 
   try {
     // Bun.serve binds a port that another process already holds without raising EADDRINUSE on
@@ -306,6 +249,7 @@ function createAdmin(
     providerStatus: (port) => state.providerStatuses.get(port) ?? emptyProviderStatus(),
     initializing: () => serverState.initializing,
     canRetryStore: () => canRetryStore(state, serverState.storeKey),
+    probePlan: (keyID) => serverState.planProbe?.probe(keyID),
     afterStoreRecovered: () => {
       if (!canRetryStore(state, serverState.storeKey)) return
       ensurePoller()
@@ -374,8 +318,10 @@ async function finalizeServer(serverState: ServerState): Promise<void> {
   const pollerRecord = state.pollers.get(serverState.storeKey)
   if (pollerRecord && !hasActiveOwner(state, serverState.storeKey)) {
     for (const poller of Object.values(pollerRecord.pollers)) poller.stop()
+    pollerRecord.planProbe?.stop()
     state.pollers.delete(serverState.storeKey)
   }
+  serverState.planProbe?.stop()
   repointActive(state, serverState.port)
   if (state.registrations.size > 0) reloadAll(50)
 }
@@ -474,18 +420,24 @@ function ensurePoller(): void {
     if (owners.length === 0 || !record.store.available || record.store.isStopped) {
       if (existing) {
         for (const poller of Object.values(existing.pollers)) poller.stop()
+        existing.planProbe?.stop()
         state.pollers.delete(key)
       }
       continue
     }
     const owner = owners[0]!
-    if (existing && existing.pools === owner.pools) continue
+    if (existing && existing.pools === owner.pools) {
+      existing.planProbe?.start()
+      continue
+    }
     if (existing) {
       for (const poller of Object.values(existing.pollers)) poller.stop()
+      existing.planProbe?.stop()
       state.pollers.delete(key)
     }
     for (const upstream of UPSTREAM_IDS) owner.pollers[upstream].start()
-    state.pollers.set(key, { pollers: owner.pollers, pools: owner.pools })
+    owner.planProbe?.start()
+    state.pollers.set(key, { pollers: owner.pollers, pools: owner.pools, planProbe: owner.planProbe })
   }
 }
 

@@ -22,6 +22,14 @@ export interface OpencodeModel {
   name: string
   /** Declared API names, empty when the model declares none this gateway can use. */
   apis: string[]
+  /** US dollars per million input tokens; undefined when the entry has no price. */
+  inputPrice?: number
+  /** US dollars per million output tokens; undefined when the entry has no price. */
+  outputPrice?: number
+  /** Upstream says the model trains on request data; workspace privacy refuses these by default. */
+  training?: boolean
+  context?: number
+  type?: string
 }
 
 export type OpencodeFetcher = Fetcher
@@ -84,10 +92,22 @@ export async function fetchGoCatalog(fetcher: OpencodeFetcher, key: string, sign
     if (!isRecord(item)) continue
     if (typeof item.id !== "string" || !item.id || ids.has(item.id)) continue
     ids.add(item.id)
+    const cost = isRecord(item.cost) ? item.cost : undefined
+    const text = cost && isRecord(cost.text) ? cost.text : undefined
+    const input = text && isRecord(text.input) ? Number(text.input.price) : Number.NaN
+    const output = text && isRecord(text.output) ? Number(text.output.price) : Number.NaN
+    const go = isRecord(item.go) ? item.go : undefined
+    const limit = isRecord(item.limit) ? item.limit : undefined
+    const context = limit ? Number(limit.context) : Number.NaN
     models.push({
       id: item.id,
       name: typeof item.name === "string" && item.name ? item.name : item.id,
       apis: readAPIs(item.api),
+      ...(Number.isFinite(input) ? { inputPrice: input } : {}),
+      ...(Number.isFinite(output) ? { outputPrice: output } : {}),
+      ...(go?.training === true ? { training: true } : {}),
+      ...(Number.isFinite(context) ? { context } : {}),
+      ...(typeof item.type === "string" ? { type: item.type } : {}),
     })
   }
   return models

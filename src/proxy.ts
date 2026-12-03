@@ -22,6 +22,7 @@ import { resolveCcTarget } from "./commandcode-target"
 import { buildUpstreamRequest, readLimited, responseHeaders } from "./upstream"
 import { encodeError, jsonHeaders, readAllLimited, readRequestBody } from "./proxy-io"
 import { consumeSse } from "./proxy-stream"
+import { recordBillingSource, recordBillingSourceText } from "./billing-source"
 import { jsonResponse, HttpError } from "./security"
 import { redactBytes, redactText } from "./redact"
 import type { ResponseShape } from "./translate-response"
@@ -418,6 +419,7 @@ async function runCandidate(input: RaceInput, key: KeyState, controller: AbortCo
         onCommitKey: () => undefined,
         shape: input.shape,
         secrets: secretsOf(input, key),
+        onData: input.route.upstream === "opencode" ? (data: string) => recordBillingSourceText(input.pool, key.id, data) : undefined,
       })
       return result as CandidateResult
     }
@@ -436,6 +438,7 @@ async function runCandidate(input: RaceInput, key: KeyState, controller: AbortCo
       }
     }
     // A translated body keeps the client's own shape: the upstream reply is not what it asked for.
+    if (input.route.upstream === "opencode") recordBillingSource(input.pool, key.id, bytes)
     const shaped = input.shape ? translateBody(input.shape, bytes) : undefined
     if (shaped?.failed) {
       clearTimers()
@@ -594,4 +597,3 @@ function secureEqual(left: string, right: string): boolean {
   const b = createHash("sha256").update(right).digest()
   return timingSafeEqual(a, b)
 }
-

@@ -316,6 +316,38 @@ describe("proxy upstream isolation", () => {
   })
 })
 
+describe("billing source", () => {
+  test("reads it from a JSON response", async () => {
+    const setupValue = setup(1)
+    const proxy = createProxy(
+      deps(setupValue, async () =>
+        Response.json({ usage: { prompt_tokens: 1, opencode: { billing_source: "go-plus" } } }),
+      ),
+    )
+    const response = await proxy(request(setupValue.store), target())
+    expect(response.status).toBe(200)
+    await response.text()
+    expect(setupValue.pool.views()[0]!.billingSource).toBe("go-plus")
+  })
+
+  test("reads it from the final stream chunk", async () => {
+    const setupValue = setup(1)
+    const proxy = createProxy(
+      deps(setupValue, async () =>
+        sse([
+          'data: {"choices":[{"delta":{"content":"hi"}}]}\n\n',
+          'data: {"choices":[{"delta":{},"finish_reason":"stop"}],"usage":{"opencode":{"billing_source":"go"}}}\n\n',
+          "data: [DONE]\n\n",
+        ]),
+      ),
+    )
+    const response = await proxy(request(setupValue.store), target())
+    expect(response.status).toBe(200)
+    await response.text()
+    expect(setupValue.pool.views()[0]!.billingSource).toBe("go")
+  })
+})
+
 describe("proxy failover", () => {  test("uses the real key, removes query credentials, and commits the first key", async () => {
     const setupValue = setup(2)
     const seen: Request[] = []

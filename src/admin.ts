@@ -34,7 +34,7 @@ import {
   securityHeaders,
 } from "./security"
 
-export const VERSION = "0.1.3"
+export const VERSION = "0.1.4"
 
 export interface AdminContext {
   store: Store
@@ -52,6 +52,8 @@ export interface AdminContext {
   canRetryStore(): boolean
   afterStoreRecovered(): void
   onKeysChanged(): void
+  /** Reads the OpenCode plan for a new or rotated key; safe to call for any upstream. */
+  probePlan(keyID: string): void
 }
 
 export interface StorePublic {
@@ -318,6 +320,7 @@ async function addKey(request: Request, context: AdminContext): Promise<Response
   )
   context.pools[upstream].sync(context.store.keysFor(upstream))
   context.pollers[upstream].scheduleRefresh(record.id)
+  if (upstream === "opencode") context.probePlan(record.id)
   // A new key may be the first one either catalog can use, so ask both lists again.
   void context.catalog.refresh().catch(() => undefined)
   context.onKeysChanged()
@@ -379,6 +382,7 @@ async function updateKey(request: Request, id: string, context: AdminContext): P
     // A new secret needs new quota data, and on CommandCode a new model catalog.
     if (rotated) {
       context.pollers[upstream].scheduleRefresh(record.id)
+      if (upstream === "opencode") context.probePlan(record.id)
       // A rotated key is what both lists authenticate with, so neither keeps an old answer.
       void context.catalog.refresh().catch(() => undefined)
     }

@@ -287,6 +287,22 @@ export const scriptJs = `(() => {
     return item.upstream === "commandcode" ? "commandcode.ai" : "opencode.ai";
   }
 
+  /**
+   * The plan that pays for the key, taken from the upstream's own billing_source. Unknown values
+   * are shown as they are instead of being mapped by guesswork.
+   */
+  function planLabel(source) {
+    const labels = {
+      go: "Go",
+      "go-plus": "Go Plus",
+      balance: "Pay-as-you-go",
+      free: "Free",
+      byok: "BYOK",
+      none: "No Go",
+    };
+    return labels[source] || source;
+  }
+
   /** Builds an icon-only control; the page forbids HTML injection, so the SVG is made node by node. */
   function icon(pathData) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -357,7 +373,12 @@ export const scriptJs = `(() => {
     const status = document.createElement("span");
     status.className = "pill " + statusClass(item.status);
     status.textContent = item.status;
-    head.append(order, title, platform, status);
+    const plan = document.createElement("span");
+    plan.className = "pill plan";
+    plan.textContent = planLabel(item.billingSource);
+    head.append(order, title, platform);
+    if (item.billingSource) head.append(plan);
+    head.append(status);
     card.append(head);
 
     const note = document.createElement("p");
@@ -421,13 +442,22 @@ export const scriptJs = `(() => {
 
     const main = document.createElement("div");
     main.className = "keyrow-main";
+    const heading = document.createElement("span");
+    heading.className = "keyrow-heading";
     const title = document.createElement("span");
     title.className = "keyrow-title";
     title.textContent = item.label;
+    heading.append(title);
+    if (item.billingSource) {
+      const plan = document.createElement("span");
+      plan.className = "pill plan";
+      plan.textContent = planLabel(item.billingSource);
+      heading.append(plan);
+    }
     const masked = document.createElement("span");
     masked.className = "muted keyrow-masked";
     masked.textContent = item.masked;
-    main.append(title, masked);
+    main.append(heading, masked);
 
     const endpoint = document.createElement("span");
     endpoint.className = "pill";
@@ -605,6 +635,7 @@ export const scriptJs = `(() => {
       item.upstream,
       item.status,
       item.usageNote,
+      item.billingSource,
       item.error,
       item.workspaceID,
       item.usage,

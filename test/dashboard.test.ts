@@ -294,6 +294,18 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     expect(styleCss).toContain(".key-reset")
   })
 
+  test("a known OpenCode plan shows on both key lists", async () => {
+    const page = new StubDocument()
+    const keys = [
+      { id: "k1", label: "Go #1", masked: "oc_•••", upstream: "opencode", status: "ok", order: 0, usage: null, billingSource: "go" },
+    ]
+    await withStubDom(page, configFixture(), keys, async () => {
+      const text = (node: StubNode): string => [node.textContent, ...node.children.map(text)].join(" ")
+      expect(text(page.node("keysView"))).toContain("Go")
+      expect(text(page.node("keyList"))).toContain("Go")
+    })
+  })
+
   test("the Home key list has no edit controls and the Config one does", async () => {
     const page = new StubDocument()
     const key = {

@@ -87,6 +87,7 @@ function ctx(store: Store, canRetry = false): AdminContext {
       recovered++
     },
     onKeysChanged: () => {},
+    probePlan: () => {},
   }
   return Object.assign(context, {
     attach(value: Gateway) {

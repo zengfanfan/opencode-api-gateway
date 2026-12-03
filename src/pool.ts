@@ -28,6 +28,8 @@ export interface KeyState {
   usageError?: string
   /** Human summary from the usage endpoint (plan name, credits left). Null when unknown. */
   usageNote?: string
+  /** `opencode.billing_source` last seen for this key: go, go-plus, balance, free, byok, none. */
+  billingSource?: string
   cooldownUntil?: number
   invalidUntil?: number
   noGoUntil?: number
@@ -45,6 +47,7 @@ export interface KeyView {
   workspaceID: string | null
   usage: Usage | null
   usageNote: string | null
+  billingSource: string | null
   error: string | null
   lastUsedAt: number | null
 }
@@ -243,6 +246,13 @@ export class Pool {
     state.usageError = message
   }
 
+  /** The billing source is learned from real responses and probes; it never changes eligibility. */
+  setBillingSource(keyID: string, source: string): void {
+    const state = this.states.get(keyID)
+    if (!state || state.billingSource === source) return
+    state.billingSource = source
+  }
+
   refreshKeyCooldown(keyID: string, seconds: number): void {
     const state = this.states.get(keyID)
     if (!state) return
@@ -266,6 +276,7 @@ export class Pool {
       workspaceID: state.workspaceID ?? null,
       usage: state.usage ?? null,
       usageNote: state.usageNote ?? null,
+      billingSource: state.billingSource ?? null,
       error: state.usageError ?? null,
       lastUsedAt: state.lastUsedAt ?? null,
     }))

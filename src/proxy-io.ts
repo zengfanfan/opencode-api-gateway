@@ -66,6 +66,8 @@ export interface CommittedStreamInput {
   shape?: ResponseShape
   /** Keys to scrub from any log line this stream writes. */
   secrets?: readonly string[]
+  /** Called with each upstream event's data so callers can read response metadata. */
+  onData?: (data: string) => void
 }
 
 export function committedStream(input: CommittedStreamInput): ReadableStream<Uint8Array> {
@@ -111,6 +113,7 @@ export function committedStream(input: CommittedStreamInput): ReadableStream<Uin
             const { done, value } = await input.reader.read()
             if (done) break
             const events = input.parser.push(value)
+            if (input.onData) for (const event of events) input.onData(event.data)
             if (events.some((event) => classifyEvent(input.protocol, event).kind === "error")) {
               if (idleTimer) clearTimeout(idleTimer)
               const body = translator ? translator.error("upstream error after commit") : postCommitError(clientProtocol, "upstream error after commit", input.responses)
