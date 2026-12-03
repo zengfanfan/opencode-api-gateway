@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { Context } from "@opencode/plugin/promise/plugin"
@@ -235,6 +235,43 @@ describe("plugin lifecycle", () => {
     cleanup1()
     cleanup2()
   })
+
+  test("a hand-edited data file refreshes the keyed catalog", async () => {
+    setLifecycleGraceForTests(60)
+    const file = dataFile()
+    const port = freePort()
+    const fake = fakeContext()
+    const realFetch = globalThis.fetch
+    let catalogFetches = 0
+    // Only the OpenCode model list needs a key; count that URL and leave every other request alone.
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input)
+      if (url.includes("/inference/go/openai/v1/models")) {
+        catalogFetches++
+        return Response.json({ data: [{ id: "m1", name: "m1", api: { "chat-completions": {} } }] })
+      }
+      return realFetch(input, init)
+    }) as typeof fetch
+    try {
+      const cleanup = await setupPlugin(fake.ctx, { port, dataFile: file })
+      await Bun.sleep(100)
+      // With no key the catalog has nothing to ask with, so it never calls the models route.
+      expect(catalogFetches).toBe(0)
+
+      // Simulate an editor writing the first key into the file, bypassing the admin API.
+      const data = JSON.parse(readFileSync(file, "utf8"))
+      data.keys.push({ id: "key_hand", label: "Hand", key: "oc_sk_hand", upstream: "opencode", createdAt: Date.now() })
+      writeFileSync(file, JSON.stringify(data))
+
+      // The page polls /usage every 5 seconds; that snapshot must apply the edit and refresh the list.
+      const usage = (await (await fetch(`http://127.0.0.1:${port}/usage`)).json()) as any
+      expect(usage.keys).toHaveLength(1)
+      expect(catalogFetches).toBeGreaterThan(0)
+      cleanup()
+    } finally {
+      globalThis.fetch = realFetch
+    }
+  }, 20_000)
 
   test("rejects a different dataFile on the same port", async () => {
     const port = freePort()

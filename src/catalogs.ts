@@ -1,26 +1,31 @@
 import type { CommandcodeCatalog } from "./catalog"
 import type { OpencodeCatalog } from "./opencode-catalog"
 
-/** The two model lists, owned together so nothing can start or stop only half of them. */
+/**
+ * The two model lists, owned together so nothing can start or stop only half of them.
+ *
+ * The fields are named after the slots they occupy in the plugin's global state, so a caller can
+ * hand over that state directly: stopping has to clear the slot, not a temporary copy of it.
+ */
 export interface Catalogs {
   /** CommandCode publishes its list anonymously. */
-  commandcode?: CommandcodeCatalog
+  catalog?: CommandcodeCatalog
   /** OpenCode needs a key, so this one may start before it can ask. */
-  opencode?: OpencodeCatalog
+  opencodeCatalog?: OpencodeCatalog
 }
 
 export function stopCatalogs(catalogs: Catalogs): void {
-  catalogs.commandcode?.stop()
-  catalogs.commandcode = undefined
-  catalogs.opencode?.stop()
-  catalogs.opencode = undefined
+  catalogs.catalog?.stop()
+  catalogs.catalog = undefined
+  catalogs.opencodeCatalog?.stop()
+  catalogs.opencodeCatalog = undefined
 }
 
 /** Refreshes both lists; one that has not started yet is simply skipped. */
 export function refreshCatalogs(catalogs: Catalogs): Promise<void> {
   return Promise.all([
-    catalogs.commandcode?.refresh() ?? Promise.resolve(),
-    catalogs.opencode?.refresh() ?? Promise.resolve(),
+    catalogs.catalog?.refresh() ?? Promise.resolve(),
+    catalogs.opencodeCatalog?.refresh() ?? Promise.resolve(),
   ]).then(() => undefined)
 }
 
@@ -29,5 +34,5 @@ export function refreshCatalogs(catalogs: Catalogs): Promise<void> {
  * turns its models on. A catalog that needs no key ignores this.
  */
 export function refreshKeyedCatalog(catalogs: Catalogs): void {
-  void catalogs.opencode?.refresh()
+  void catalogs.opencodeCatalog?.refresh()
 }

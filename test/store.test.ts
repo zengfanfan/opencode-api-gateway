@@ -336,6 +336,26 @@ describe("store sync", () => {
     expect(store.snapshot().keys[0]!.label).toBe("Changed")
     store.stop()
   })
+
+  test("a page snapshot applies an external edit and still fires onChanged", () => {
+    const clock = new FakeClock()
+    const { store, path } = newStore({ clock })
+    expect(store.open()).toBe(true)
+    store.addKey({ label: "OpenCode #1", key: "oc_sk_one" })
+    let changed = 0
+    store.startSync(
+      () => changed++,
+      () => undefined,
+    )
+    const data = emptyData()
+    data.clientKey = store.clientKey!
+    data.keys = [{ id: "key_other", label: "Changed", key: "oc_sk_two", upstream: "opencode", createdAt: clock.now() }]
+    writeDataFile(path, data)
+    // The page's /usage poll reads a snapshot before the 5s timer. That must not swallow the event.
+    expect(store.snapshot().keys[0]!.label).toBe("Changed")
+    expect(changed).toBe(1)
+    store.stop()
+  })
 })
 
 describe("store multi-upstream", () => {

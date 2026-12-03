@@ -135,7 +135,7 @@ export async function resetLifecycleForTests(): Promise<void> {
   for (const record of state.pollers.values()) {
     for (const poller of Object.values(record.pollers)) poller.stop()
   }
-  stopCatalogs({ commandcode: state.catalog, opencode: state.opencodeCatalog })
+  stopCatalogs(state)
   for (const item of state.registrations.values()) {
     await item.transform.dispose().catch(() => undefined)
     await item.hook.dispose().catch(() => undefined)
@@ -292,7 +292,7 @@ function createAdmin(
     pollers: serverState.pollers,
     catalog: {
       /** Both lists, so the page's Refresh button updates the whole set rather than half of it. */
-      refresh: () => refreshCatalogs({ commandcode: state.catalog, opencode: state.opencodeCatalog }),
+      refresh: () => refreshCatalogs(state),
       status: () => state.catalog?.status() ?? emptyCatalogView(),
     },
     config: serverState.config,
@@ -310,7 +310,7 @@ function createAdmin(
       if (!canRetryStore(state, serverState.storeKey)) return
       ensurePoller()
       // The keyed catalog could not ask while the store was unreadable, so try it again now.
-      refreshKeyedCatalog({ opencode: state.opencodeCatalog })
+      refreshKeyedCatalog(state)
       reloadAll(0)
     },
     onKeysChanged: () => reloadAll(50),
@@ -356,7 +356,7 @@ function releaseContext(ctx: Context): void {
   if (item.refs > 0) return
   state.registrations.delete(key)
   if (state.registrations.size === 0) {
-    stopCatalogs({ commandcode: state.catalog, opencode: state.opencodeCatalog })
+    stopCatalogs(state)
   }
   void item.transform.dispose().catch(() => undefined)
   void item.hook.dispose().catch(() => undefined)
@@ -499,11 +499,13 @@ function startStoreSync(storeKey: string): void {
       for (const server of serversFor(state, storeKey)) {
         for (const upstream of UPSTREAM_IDS) server.pools[upstream].sync(record.store.keysFor(upstream))
       }
+      refreshKeyedCatalog(state)
       reloadAll(50)
     },
     () => {
       if (!canRetryStore(state, storeKey)) return
       ensurePoller()
+      refreshKeyedCatalog(state)
       reloadAll(0)
     },
   )
@@ -561,7 +563,6 @@ function reloadAll(delayMs: number): void {
   }, delayMs)
 }
 
-
 function setActive(port: number | undefined, storeKey: string | undefined): void {
   const state = getState()
   state.activePort = port
@@ -569,7 +570,7 @@ function setActive(port: number | undefined, storeKey: string | undefined): void
   if (port !== undefined && !state.providerStatuses.has(port)) {
     state.providerStatuses.set(port, emptyProviderStatus())
   }
-  refreshKeyedCatalog({ opencode: state.opencodeCatalog })
+  refreshKeyedCatalog(state)
   reloadAll(50)
 }
 

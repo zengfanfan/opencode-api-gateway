@@ -548,20 +548,21 @@ export class Store {
       return
     }
     if (!this.status.available) return
-    if (!this.syncIfChanged()) return
-    this.onChanged?.()
+    this.syncIfChanged()
   }
 
-  private syncIfChanged(): boolean {
-    if (!this.status.available) return false
+  private syncIfChanged(): void {
+    if (!this.status.available) return
     let stat
     try {
       stat = statSync(this.dataFile)
     } catch {
-      return false
+      return
     }
-    if (stat.mtimeMs === this.lastMtime && stat.size === this.lastSize) return false
-    return this.reload(this.syncTimeoutMs)
+    if (stat.mtimeMs === this.lastMtime && stat.size === this.lastSize) return
+    if (!this.reload(this.syncTimeoutMs)) return
+    // A page snapshot can consume the edit before the timer; notify from the one reload point.
+    this.onChanged?.()
   }
 
   private updateStat(): void {
