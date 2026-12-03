@@ -3,14 +3,14 @@
  * declares. A tier cell must send its request to the endpoint the model declares, and for OpenCode
  * there is no other source for that than the models endpoint itself (`api`).
  *
- * Kept separate from `CommandcodeCatalog` because it needs a key: CommandCode publishes its list
- * anonymously, OpenCode does not.
+ * The list needs a key, unlike CommandCode's, so this catalog may start before one is available.
  */
-import type { Clock, TimerHandle } from "./clock"
-import { systemClock } from "./clock"
-import { readLimited } from "./upstream"
+import type { Clock } from "./clock"
+import type { Fetcher, PolledCatalogOptions } from "./catalog-core"
+import { PolledCatalog } from "./catalog-core"
 import { isRecord } from "./protocols"
 import { upstreamOrigin } from "./test-upstream"
+import { readLimited } from "./upstream"
 
 /** The API names an OpenCode model may declare. Anything else is treated as "not callable". */
 export const OPENCODE_APIS = ["chat-completions", "messages", "generate-content", "interactions"] as const
@@ -24,110 +24,37 @@ export interface OpencodeModel {
   apis: string[]
 }
 
-export interface OpencodeCatalogView {
-  models: number
-  fetchedAt: number
-  error: string | null
-  stale: boolean
-}
-
-export type OpencodeFetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
-
-export interface OpencodeCatalogOptions {
-  fetcher?: OpencodeFetcher
-  clock?: Clock
-  notify?: () => void
-  /** The key to list with. Re-read every refresh so a rotation needs no restart. */
-  key: () => string | undefined
-}
+export type OpencodeFetcher = Fetcher
 
 const CATALOG_TTL_MS = 10 * 60_000
 const CATALOG_TIMEOUT_MS = 30_000
 const CATALOG_MAX_BYTES = 8 * 1024 * 1024
 
-export class OpencodeCatalog {
-  private readonly fetcher: OpencodeFetcher
-  private readonly clock: Clock
-  private readonly notify: (() => void) | undefined
-  private readonly key: () => string | undefined
-  private models: OpencodeModel[] = []
-  private error: string | null = null
-  private fetchedAt = 0
-  private timer: TimerHandle | null = null
-  private inFlight: Promise<void> | null = null
-  private readonly controllers = new Set<AbortController>()
-  private running = false
+export interface OpencodeCatalogOptions extends PolledCatalogOptions {
+  fetcher?: OpencodeFetcher
+  clock?: Clock
+  /**
+   * The key to list with, re-read every refresh so a rotation needs no restart. While it returns
+   * nothing the catalog keeps its last answer and reports no error.
+   */
+  key: () => string | undefined
+}
 
+export class OpencodeCatalog extends PolledCatalog<OpencodeModel> {
   constructor(options: OpencodeCatalogOptions) {
-    this.fetcher = options.fetcher ?? fetch
-    this.clock = options.clock ?? systemClock
-    this.notify = options.notify
-    this.key = options.key
-  }
-
-  start(): void {
-    if (this.running) return
-    this.running = true
-    void this.refresh()
-    this.timer = this.clock.setInterval(() => void this.refresh(), CATALOG_TTL_MS)
-  }
-
-  stop(): void {
-    this.running = false
-    if (this.timer) {
-      this.clock.clearInterval(this.timer)
-      this.timer = null
-    }
-    for (const controller of this.controllers) controller.abort()
-    this.controllers.clear()
-  }
-
-  current(): readonly OpencodeModel[] {
-    return this.models
-  }
-
-  status(): OpencodeCatalogView {
-    return {
-      models: this.models.length,
-      fetchedAt: this.fetchedAt,
-      error: this.error,
-      // Never fetched is the important case: callers treat it as "no filter yet" so a cold start
-      // cannot empty the page's model list.
-      stale: this.models.length === 0 || this.clock.now() - this.fetchedAt > CATALOG_TTL_MS,
-    }
-  }
-
-  refresh(): Promise<void> {
-    if (this.inFlight) return this.inFlight
-    const run = this.doRefresh().finally(() => {
-      if (this.inFlight === run) this.inFlight = null
-    })
-    this.inFlight = run
-    return run
-  }
-
-  private async doRefresh(): Promise<void> {
-    const key = this.key()
-    // Without a key there is nothing to ask with. Keeping the previous answer is the honest
-    // state: this is not a fetch failure, so `error` stays untouched.
-    if (!key) return
-    const controller = new AbortController()
-    this.controllers.add(controller)
-    const timeout = this.clock.setTimeout(() => controller.abort(), CATALOG_TIMEOUT_MS)
-    try {
-      const models = await fetchGoCatalog(this.fetcher, key, controller.signal)
-      if (!this.running || controller.signal.aborted) return
-      this.models = models
-      this.fetchedAt = this.clock.now()
-      this.error = null
-      this.notify?.()
-    } catch (error) {
-      if (!this.running || controller.signal.aborted) return
-      this.error = error instanceof Error ? error.message : String(error)
-    } finally {
-      this.clock.clearTimeout(timeout)
-      this.controllers.delete(controller)
-    }
+    const fetcher = options.fetcher ?? fetch
+    super(
+      {
+        ttlMs: CATALOG_TTL_MS,
+        timeoutMs: CATALOG_TIMEOUT_MS,
+        load: async (signal) => {
+          const key = options.key()
+          if (!key) return undefined
+          return fetchGoCatalog(fetcher, key, signal)
+        },
+      },
+      options,
+    )
   }
 }
 

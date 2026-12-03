@@ -1,6 +1,11 @@
-import { systemClock, type Clock, type TimerHandle } from "./clock"
+import type { Fetcher, PolledCatalogOptions } from "./catalog-core"
+import { PolledCatalog } from "./catalog-core"
 import { upstreamOrigin } from "./test-upstream"
 import { readLimited } from "./upstream"
+
+// The shared view types live with the shared lifecycle; re-exported so every caller keeps one
+// import for the catalog it uses.
+export { emptyCatalogView, type CatalogView } from "./catalog-core"
 
 export const CATALOG_TIMEOUT_MS = 10_000
 export const CATALOG_MAX_BYTES = 1024 * 1024
@@ -14,16 +19,7 @@ export interface CommandcodeModel {
   created: number
 }
 
-export interface CatalogView {
-  models: number
-  fetchedAt: number
-  error: string | null
-  stale: boolean
-}
-
-export function emptyCatalogView(): CatalogView {
-  return { models: 0, fetchedAt: 0, error: null, stale: true }
-}
+export type CatalogOptions = PolledCatalogOptions
 
 /** Stable local model id derived only from the upstream id, so the proxy can reverse it. */
 export function commandcodeLocalID(upstreamID: string): string | undefined {
@@ -32,89 +28,20 @@ export function commandcodeLocalID(upstreamID: string): string | undefined {
   return id === "commandcode-" ? undefined : id
 }
 
-export type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>
-
-export interface CatalogOptions {
-  fetcher?: Fetcher
-  clock?: Clock
-  notify?: () => void
-}
-
-export class CommandcodeCatalog {
-  private readonly fetcher: Fetcher
-  private readonly clock: Clock
-  private readonly notify: (() => void) | undefined
-  private models: CommandcodeModel[] = []
-  private error: string | null = null
-  private fetchedAt = 0
-  private timer: TimerHandle | null = null
-  private inFlight: Promise<void> | null = null
-  private readonly controllers = new Set<AbortController>()
-  private running = false
-
+/**
+ * CommandCode publishes its model list anonymously, so this catalog needs no key and can refresh
+ * as soon as it starts.
+ */
+export class CommandcodeCatalog extends PolledCatalog<CommandcodeModel> {
   constructor(options: CatalogOptions = {}) {
-    this.fetcher = options.fetcher ?? fetch
-    this.clock = options.clock ?? systemClock
-    this.notify = options.notify
-  }
-
-  start(): void {
-    if (this.running) return
-    this.running = true
-    void this.refresh()
-    this.timer = this.clock.setInterval(() => void this.refresh(), CATALOG_TTL_MS)
-  }
-
-  stop(): void {
-    this.running = false
-    if (this.timer) {
-      this.clock.clearInterval(this.timer)
-      this.timer = null
-    }
-    for (const controller of this.controllers) controller.abort()
-    this.controllers.clear()
-  }
-
-  current(): readonly CommandcodeModel[] {
-    return this.models
-  }
-
-  status(): CatalogView {
-    return {
-      models: this.models.length,
-      fetchedAt: this.fetchedAt,
-      error: this.error,
-      stale: this.models.length === 0 || this.clock.now() - this.fetchedAt > CATALOG_TTL_MS,
-    }
-  }
-
-  refresh(): Promise<void> {
-    if (this.inFlight) return this.inFlight
-    const run = this.doRefresh().finally(() => {
-      if (this.inFlight === run) this.inFlight = null
-    })
-    this.inFlight = run
-    return run
-  }
-
-  private async doRefresh(): Promise<void> {
-    const controller = new AbortController()
-    this.controllers.add(controller)
-    const timeout = this.clock.setTimeout(() => controller.abort(), CATALOG_TIMEOUT_MS)
-    try {
-      const models = await fetchCatalog(this.fetcher, controller.signal)
-      if (!this.running || controller.signal.aborted) return
-      this.models = models
-      this.fetchedAt = this.clock.now()
-      this.error = null
-      this.notify?.()
-    } catch (error) {
-      if (!this.running || controller.signal.aborted) return
-      this.error = error instanceof Error ? error.message : String(error)
-    } finally {
-      this.clock.clearTimeout(timeout)
-      this.controllers.delete(controller)
-    }
+    super(
+      {
+        ttlMs: CATALOG_TTL_MS,
+        timeoutMs: CATALOG_TIMEOUT_MS,
+        load: (signal) => fetchCatalog(options.fetcher ?? fetch, signal),
+      },
+      options,
+    )
   }
 }
 

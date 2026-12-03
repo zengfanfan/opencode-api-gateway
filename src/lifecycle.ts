@@ -12,6 +12,7 @@ import { createProviderTransform, GATEWAY_ID } from "./provider"
 import { createClientKeyHook } from "./client-key"
 import { CommandcodeCatalog, emptyCatalogView } from "./catalog"
 import { OpencodeCatalog } from "./opencode-catalog"
+import { refreshCatalogs, refreshKeyedCatalog, stopCatalogs } from "./catalogs"
 import type { AdminContext } from "./admin"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
 import { DEFAULT_TIER_LABELS, type TierID } from "./tiers"
@@ -134,10 +135,7 @@ export async function resetLifecycleForTests(): Promise<void> {
   for (const record of state.pollers.values()) {
     for (const poller of Object.values(record.pollers)) poller.stop()
   }
-  state.catalog?.stop()
-  state.catalog = undefined
-  state.opencodeCatalog?.stop()
-  state.opencodeCatalog = undefined
+  stopCatalogs({ commandcode: state.catalog, opencode: state.opencodeCatalog })
   for (const item of state.registrations.values()) {
     await item.transform.dispose().catch(() => undefined)
     await item.hook.dispose().catch(() => undefined)
@@ -293,7 +291,8 @@ function createAdmin(
     pools: serverState.pools,
     pollers: serverState.pollers,
     catalog: {
-      refresh: () => state.catalog?.refresh() ?? Promise.resolve(),
+      /** Both lists, so the page's Refresh button updates the whole set rather than half of it. */
+      refresh: () => refreshCatalogs({ commandcode: state.catalog, opencode: state.opencodeCatalog }),
       status: () => state.catalog?.status() ?? emptyCatalogView(),
     },
     config: serverState.config,
@@ -355,10 +354,7 @@ function releaseContext(ctx: Context): void {
   if (item.refs > 0) return
   state.registrations.delete(key)
   if (state.registrations.size === 0) {
-    state.catalog?.stop()
-    state.catalog = undefined
-    state.opencodeCatalog?.stop()
-    state.opencodeCatalog = undefined
+    stopCatalogs({ commandcode: state.catalog, opencode: state.opencodeCatalog })
   }
   void item.transform.dispose().catch(() => undefined)
   void item.hook.dispose().catch(() => undefined)
@@ -563,6 +559,7 @@ function reloadAll(delayMs: number): void {
   }, delayMs)
 }
 
+
 function setActive(port: number | undefined, storeKey: string | undefined): void {
   const state = getState()
   state.activePort = port
@@ -570,6 +567,7 @@ function setActive(port: number | undefined, storeKey: string | undefined): void
   if (port !== undefined && !state.providerStatuses.has(port)) {
     state.providerStatuses.set(port, emptyProviderStatus())
   }
+  refreshKeyedCatalog({ opencode: state.opencodeCatalog })
   reloadAll(50)
 }
 

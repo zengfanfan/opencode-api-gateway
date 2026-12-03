@@ -76,6 +76,24 @@ describe("the OpenCode model catalog", () => {
     expect(catalog.status().stale).toBe(true)
     catalog.stop()
   })
+
+  test("starts fetching once a key appears", async () => {
+    // This is the startup order that emptied the page: the catalog starts before the store is
+    // active, so its first refresh has no key. A later refresh must pick it up.
+    let key: string | undefined
+    const catalog = new OpencodeCatalog({
+      key: () => key,
+      fetcher: async () => page([{ id: "deepseek-v4.1-flash", api: { "chat-completions": {} } }]),
+    })
+    catalog.start()
+    await catalog.refresh()
+    expect(catalog.current()).toHaveLength(0)
+
+    key = "oc_sk_later"
+    await catalog.refresh()
+    expect(catalog.current().map((model) => model.id)).toEqual(["deepseek-v4.1-flash"])
+    catalog.stop()
+  })
 })
 
 describe("the protocol a declaration implies", () => {

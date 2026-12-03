@@ -367,7 +367,8 @@ async function addKey(request: Request, context: AdminContext): Promise<Response
   )
   context.pools[upstream].sync(context.store.keysFor(upstream))
   context.pollers[upstream].scheduleRefresh(record.id)
-  if (upstream === "commandcode") void context.catalog.refresh().catch(() => undefined)
+  // A new key may be the first one either catalog can use, so ask both lists again.
+  void context.catalog.refresh().catch(() => undefined)
   context.onKeysChanged()
   const order = context.store.snapshot().keys.find((item) => item.id === record.id)?.order ?? 0
   return jsonResponse(
@@ -427,7 +428,8 @@ async function updateKey(request: Request, id: string, context: AdminContext): P
     // A new secret needs new quota data, and on CommandCode a new model catalog.
     if (rotated) {
       context.pollers[upstream].scheduleRefresh(record.id)
-      if (upstream === "commandcode") void context.catalog.refresh().catch(() => undefined)
+      // A rotated key is what both lists authenticate with, so neither keeps an old answer.
+      void context.catalog.refresh().catch(() => undefined)
     }
   }
   context.onKeysChanged()
