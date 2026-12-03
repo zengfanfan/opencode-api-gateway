@@ -309,6 +309,8 @@ function createAdmin(
     afterStoreRecovered: () => {
       if (!canRetryStore(state, serverState.storeKey)) return
       ensurePoller()
+      // The keyed catalog could not ask while the store was unreadable, so try it again now.
+      refreshKeyedCatalog({ opencode: state.opencodeCatalog })
       reloadAll(0)
     },
     onKeysChanged: () => reloadAll(50),
