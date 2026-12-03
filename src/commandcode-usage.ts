@@ -310,7 +310,10 @@ function planLabel(planID: string): string {
     ["individual-ultra", "Ultra"],
     ["teams-pro", "Teams Pro"],
   ]
-  const match = known.find(([prefix]) => normalized.startsWith(prefix))
+  // Longest prefix wins: "individual-goat" also starts with "individual-go", but it is its own plan.
+  const match = known
+    .filter(([prefix]) => normalized.startsWith(prefix))
+    .sort((a, b) => b[0].length - a[0].length)[0]
   if (match) return match[1]
   return normalized
     .replace(/^individual-/, "")

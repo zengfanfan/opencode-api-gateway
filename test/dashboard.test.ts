@@ -187,13 +187,20 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     expect(scriptJs).toContain("eye-off")
   })
 
-  test("selects share the input styling instead of the browser default", () => {
+  test("selects share the input styling and keep one native arrow", () => {
     // A bare native select next to a styled input is what looked wrong before.
     expect(styleCss).toMatch(/(^|[^a-z])select\s*\{[^}]*border:\s*1px solid var\(--line\)/)
     expect(styleCss).toMatch(/(^|[^a-z])select\s*\{[^}]*border-radius:\s*8px/)
-    expect(styleCss).toMatch(/(^|[^a-z])select\s*\{[^}]*appearance:\s*none/)
+    // Two gradient halves can separate at fractional scaling and leave a vertical seam.
+    expect(styleCss).not.toContain("linear-gradient")
     // Focus must match inputs, or the two controls feel like different widgets.
     expect(styleCss).toMatch(/select:focus,\s*input:focus/)
+  })
+
+  test("editing a key keeps every field and button on the one row", () => {
+    expect(styleCss).toMatch(/\.keyrow\.editing \.keyrow-main\s*\{[^}]*display:\s*flex/)
+    // The workspace field no longer wraps onto a second line.
+    expect(styleCss).not.toContain(".keyedit-workspace { grid-column")
   })
 
   test("the Home key list has no edit controls and the Config one does", async () => {
@@ -229,8 +236,8 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
       await Bun.sleep(120)
       // Home shows each key with its quota but no Up/Down/Delete.
       expect(page.keysViewActions).toEqual([])
-      // Config can reorder, edit, and delete; the list uses icon arrows rather than words.
-      expect(page.keysEditActions).toEqual(["↑", "↓", "Edit", "Delete"])
+      // Config can reorder, edit, and delete; the actions are icon-only with a spoken label.
+      expect(page.keysEditActions).toEqual(["Move up", "Move down", "Edit OpenCode #1", "Delete OpenCode #1"])
       // Home renders quota bars; the Config list is plain rows with none.
       expect(page.barCount("keysView")).toBeGreaterThan(0)
       expect(page.barCount("keyList")).toBe(0)
@@ -351,11 +358,11 @@ class StubDocument {
     return this.actionButtons("keysView")
   }
 
-  /** Every button label in the Config key list's rows. */
+  /** Every button label in the Config key list's rows; icon buttons carry the label in `title`. */
   get keysEditActions(): string[] {
     const walk = (node: StubNode): string[] => [
       ...node.children.flatMap(walk),
-      ...(node.tag === "button" ? [node.textContent] : []),
+      ...(node.tag === "button" ? [node.title || node.textContent] : []),
     ]
     return walk(this.node("keyList")).filter((label) => label !== "")
   }
@@ -398,6 +405,10 @@ class StubDocument {
     const created = new StubNode(this, "", tag)
     if (tag === "select") this.selects.push(created)
     return created
+  }
+
+  createElementNS(_namespace: string, tag: string): StubNode {
+    return new StubNode(this, "", tag)
   }
 
   addEventListener(): void {}

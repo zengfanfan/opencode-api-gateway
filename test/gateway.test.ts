@@ -155,6 +155,32 @@ describe("gateway routes", () => {
     expect(await page.text()).toContain("OpenCode API Gateway")
   })
 
+  test("combined quota reports the nearest reset for each window", async () => {
+    const { store } = tempStore()
+    const { gateway, context } = await start(store)
+    const first = store.addKey({ label: "one", key: "oc_sk_one" })
+    const second = store.addKey({ label: "two", key: "oc_sk_two" })
+    const pool = context.pools.opencode
+    pool.sync(store.keysFor("opencode"))
+    const now = Date.now()
+    const meter = (percent: number, resetsAt: number) => ({ percent, limited: false, resetsAt })
+    pool.setUsage(first.id, {
+      rolling: meter(10, now + 60_000),
+      weekly: meter(10, now + 300_000),
+      monthly: meter(10, now + 900_000),
+    })
+    pool.setUsage(second.id, {
+      rolling: meter(20, now + 120_000),
+      weekly: meter(20, now + 60_000),
+      monthly: meter(20, now + 600_000),
+    })
+    const usage = await fetch(`${base(gateway)}/usage`).then((response) => response.json() as Promise<any>)
+    // Each window shows when the first key in it frees quota, not an arbitrary key's reset.
+    expect(usage.combined.rolling).toEqual({ percent: 15, remaining: 85, resetsAt: now + 60_000 })
+    expect(usage.combined.weekly).toEqual({ percent: 15, remaining: 85, resetsAt: now + 60_000 })
+    expect(usage.combined.monthly).toEqual({ percent: 15, remaining: 85, resetsAt: now + 600_000 })
+  })
+
   test("adds, reorders, and deletes keys", async () => {
     const { store } = tempStore()
     const { gateway } = await start(store)

@@ -5,6 +5,9 @@ export const scriptJs = `(() => {
   let usage = null;
   let timer = null;
   let catalog = { opencode: [], commandcode: [] };
+  // The 5s poll must not tear down a row the user is editing or a node an inspector is watching.
+  let editing = false;
+  let lastUsage = "";
 
 
   function message(text, kind) {
@@ -35,7 +38,8 @@ export const scriptJs = `(() => {
     }
     bar.style.width = Math.max(0, Math.min(100, window.percent)) + "%";
     bar.className = window.percent >= 90 ? "limited" : window.percent >= 70 ? "near" : "";
-    text.textContent = window.percent.toFixed(1) + "%";
+    const reset = window.resetsAt ? " · resets in " + duration(window.resetsAt - Date.now()) : "";
+    text.textContent = window.percent.toFixed(1) + "%" + reset;
   }
 
   function duration(ms) {
@@ -255,6 +259,32 @@ export const scriptJs = `(() => {
     return "warn";
   }
 
+  function platformName(item) {
+    return item.upstream === "commandcode" ? "commandcode.ai" : "opencode.ai";
+  }
+
+  /** Builds an icon-only control; the page forbids HTML injection, so the SVG is made node by node. */
+  function icon(pathData) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", pathData);
+    svg.append(path);
+    return svg;
+  }
+
+  function iconButton(pathData, title, onclick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "secondary icon";
+    button.title = title;
+    button.setAttribute("aria-label", title);
+    button.append(icon(pathData));
+    button.onclick = onclick;
+    return button;
+  }
+
   /** Home: a read-only card with the key's own quota bars. */
   function renderKeyQuota(item, index) {
     const card = document.createElement("div");
@@ -265,11 +295,15 @@ export const scriptJs = `(() => {
     order.className = "pill";
     order.textContent = String(index + 1);
     const title = document.createElement("strong");
+    title.className = "key-title";
     title.textContent = item.label + " (" + item.masked + ")";
+    const platform = document.createElement("span");
+    platform.className = "pill";
+    platform.textContent = platformName(item);
     const status = document.createElement("span");
     status.className = "pill " + statusClass(item.status);
     status.textContent = item.status;
-    head.append(order, title, status);
+    head.append(order, title, platform, status);
     card.append(head);
 
     const note = document.createElement("p");
@@ -339,7 +373,7 @@ export const scriptJs = `(() => {
 
     const endpoint = document.createElement("span");
     endpoint.className = "pill";
-    endpoint.textContent = item.upstream === "commandcode" ? "commandcode.ai" : "opencode.ai";
+    endpoint.textContent = platformName(item);
 
     const status = document.createElement("span");
     status.className = "pill " + statusClass(item.status);
@@ -361,20 +395,18 @@ export const scriptJs = `(() => {
     down.title = "Move down";
     down.setAttribute("aria-label", "Move " + item.label + " down");
     down.onclick = () => move(item.id, 1);
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "secondary danger";
-    remove.textContent = "Delete";
-    remove.onclick = () => removeKey(item.id);
-    const edit = document.createElement("button");
-    edit.type = "button";
-    edit.className = "secondary";
-    edit.textContent = "Edit";
-    edit.setAttribute("aria-label", "Edit " + item.label);
-    edit.onclick = () => startKeyEdit(item, row);
+    const remove = iconButton("M9 3h6l1 2h4v2H4V5h4l1-2ZM6 9h12l-1 12H7L6 9Z", "Delete " + item.label, () => removeKey(item.id));
+    remove.classList.add("danger");
+    const edit = iconButton(
+      "M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25ZM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83Z",
+      "Edit " + item.label,
+      () => startKeyEdit(item, row),
+    );
     actions.append(up, down, edit, remove);
 
     row.append(handle, order, main, endpoint, status, actions);
+    row._main = main;
+    row._actions = actions;
     row.addEventListener("dragstart", (event) => startDrag(event, item));
     row.addEventListener("dragover", (event) => overDrag(event, item));
     row.addEventListener("dragend", endDrag);
@@ -390,9 +422,10 @@ export const scriptJs = `(() => {
    */
   function startKeyEdit(item, row) {
     if (row.classList.contains("editing")) return;
+    editing = true;
     row.classList.add("editing");
     row.draggable = false;
-    const main = row.querySelector(".keyrow-main");
+    const main = row._main;
     main.textContent = "";
 
     const label = document.createElement("input");
@@ -409,8 +442,9 @@ export const scriptJs = `(() => {
     secret.className = "keyedit-key";
     secret.setAttribute("aria-label", "New API key");
     main.append(label, secret);
+    let workspace = null;
     if (item.upstream === "opencode") {
-      const workspace = document.createElement("input");
+      workspace = document.createElement("input");
       workspace.value = item.workspaceID || "";
       workspace.placeholder = "Workspace ID (optional)";
       workspace.maxLength = 128;
@@ -419,7 +453,7 @@ export const scriptJs = `(() => {
       main.append(workspace);
     }
 
-    const actions = row.querySelector(".keyrow-actions");
+    const actions = row._actions;
     actions.textContent = "";
     const save = document.createElement("button");
     save.type = "button";
@@ -430,19 +464,22 @@ export const scriptJs = `(() => {
     cancel.textContent = "Cancel";
     actions.append(save, cancel);
 
-    cancel.onclick = () => refresh();
+    cancel.onclick = () => {
+      editing = false;
+      refresh();
+    };
     save.onclick = async () => {
       save.disabled = true;
       try {
         const body = { label: label.value.trim() };
         if (secret.value.trim()) body.key = secret.value.trim();
-        const workspace = main.querySelector(".keyedit-workspace");
         if (workspace) body.workspaceID = workspace.value.trim() || null;
         await json("/admin/keys/" + encodeURIComponent(item.id), {
           method: "PATCH",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
         });
+        editing = false;
         message("Key saved.", "ok");
         await refresh();
       } catch (error) {
@@ -454,6 +491,16 @@ export const scriptJs = `(() => {
 
   function renderUsage(value) {
     usage = value;
+    $("keysMeta").textContent =
+      value.keys.length + " key(s)." +
+      (value.updatedAt ? " Updated " + new Date(value.updatedAt).toLocaleString() + "." : "");
+    // Never rebuild while an edit is open: the poll would wipe the form every 5 seconds.
+    if (editing) return;
+    // The poll returns the same payload between upstream refreshes. Rebuilding then would throw
+    // away whatever element the user is inspecting for no visible change.
+    const stamp = JSON.stringify([value.keys, value.combined]);
+    if (stamp === lastUsage) return;
+    lastUsage = stamp;
     // All keys count, whichever platform they belong to; each window is averaged on its own.
     setBar("rolling", value.combined.rolling);
     setBar("weekly", value.combined.weekly);
@@ -468,9 +515,6 @@ export const scriptJs = `(() => {
     const list = $("keyList");
     list.textContent = "";
     value.keys.forEach((item, index) => list.append(renderKeyRow(item, index)));
-    $("keysMeta").textContent =
-      value.keys.length + " key(s)." +
-      (value.updatedAt ? " Updated " + new Date(value.updatedAt).toLocaleString() + "." : "");
   }
 
   async function loadConfig() {
@@ -483,6 +527,8 @@ export const scriptJs = `(() => {
   }
 
   async function refresh() {
+    // Explicit actions must always repaint, even when the usage payload itself did not change.
+    lastUsage = "";
     try {
       await loadConfig();
       await loadUsage();
@@ -661,7 +707,7 @@ export const scriptJs = `(() => {
   function schedule() {
     if (timer) clearInterval(timer);
     timer = setInterval(() => {
-      if (!document.hidden) loadUsage().catch(() => {});
+      if (!document.hidden && !editing) loadUsage().catch(() => {});
     }, 5000);
   }
 

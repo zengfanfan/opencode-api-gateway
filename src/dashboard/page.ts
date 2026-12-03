@@ -50,7 +50,7 @@ export const pageHtml = `<!doctype html>
         <p class="muted">
           The base URL and client key below are only for external OpenAI/Anthropic/Gemini clients.
         </p>
-        <div class="fields">
+        <div class="fields split">
           <label>Base URL (external clients)
             <span class="with-action">
               <input id="baseURL" readonly>
@@ -88,7 +88,7 @@ export const pageHtml = `<!doctype html>
               <svg class="eye-off hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.3 2 2 3.3l3.2 3.2C3.6 7.8 2.5 9.4 2 10.5v.1c1 2.4 4.9 6.4 10 6.4 1.6 0 3.1-.4 4.4-1l3.3 3.3 1.3-1.3L3.3 2Zm8.7 13a4.5 4.5 0 0 1-4.4-5.4l1.7 1.7a2.5 2.5 0 0 0 3 3l1.7 1.7c-.6.2-1.3.3-2 .3Z"/><path d="M22 10.6c-.7-1.7-2-3.4-3.8-4.6l-1.5 1.5c1.4.9 2.5 2.1 3.1 3-.5 1-2 3-4.1 3.9l1.5 1.5c2.2-1.2 3.9-3.1 4.8-5.1v-.2Z"/></svg>
             </button>
           </span>
-          <button type="submit">Add key</button>
+          <button type="submit" class="addkey" title="Add key" aria-label="Add key"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg></button>
         </form>
       </section>
 

@@ -36,8 +36,9 @@ code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size
 label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 input { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 input[readonly] { opacity: 0.9; }
-/* Native selects inherit the same border, radius and height as the inputs, and keep the system arrow. */
-select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; appearance: none; -webkit-appearance: none; padding-right: 30px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) center, calc(100% - 11px) center; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+/* Native selects inherit the same border, radius and height as the inputs, and keep the system arrow.
+   The platform arrow is one glyph, so it cannot split into halves at fractional display scaling. */
+select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 select:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
 #tiers select { min-width: 130px; }
 #tiers input.tier-label { min-width: 110px; }
@@ -59,7 +60,8 @@ button:disabled { opacity: 0.5; cursor: default; }
 .bar i.limited { background: var(--bad); }
 .keys { display: grid; gap: 10px; }
 .key { border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: grid; gap: 8px; }
-.key-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.key-head { display: flex; gap: 8px; align-items: center; }
+.key-head .key-title { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .key-bars { display: grid; gap: 6px; }
 .key-bars .bar { height: 6px; }
 
@@ -77,10 +79,10 @@ button:disabled { opacity: 0.5; cursor: default; }
 .keyrow-actions { display: flex; gap: 4px; }
 .keyrow-actions button { padding: 3px 8px; font-size: 12px; }
 .keyrow-actions button.danger { color: var(--bad); border-color: var(--bad); }
-.keyrow.editing { grid-template-columns: auto auto 1fr auto; }
-.keyrow.editing .keyrow-main { grid-template-columns: 2fr 2fr; gap: 6px; }
-.keyrow.editing .keyedit-workspace { grid-column: 1 / -1; }
-.keyrow.editing input { padding: 5px 8px; font-size: 12px; }
+.keyrow-actions button.icon { width: 26px; height: 26px; padding: 0; }
+/* Everything being edited stays on the one row the list already uses. */
+.keyrow.editing .keyrow-main { display: flex; gap: 6px; min-width: 0; }
+.keyrow.editing .keyrow-main input { flex: 1 1 0; min-width: 70px; padding: 5px 8px; font-size: 12px; }
 .keylist:empty::after { content: "No keys yet."; display: block; padding: 14px; color: var(--muted); text-align: center; }
 .path { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; word-break: break-all; margin: 0; }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
@@ -97,6 +99,9 @@ dd { margin: 0; word-break: break-all; }
 /* A pane id has higher specificity than .hidden, so the hidden state has to beat it explicitly. */
 #paneHome.hidden, #paneConfig.hidden { display: none; }
 .fields { display: grid; gap: 12px; }
+/* The two external-client fields sit side by side instead of taking two rows. */
+.fields.split { display: flex; flex-wrap: wrap; }
+.fields.split > label { flex: 1 1 260px; }
 /* Action button sits inside the field it belongs to: the wrapper is the field box, the input is
    transparent and the button floats over the input's right edge. */
 .with-action { position: relative; display: block; }
@@ -114,5 +119,7 @@ button.icon svg { width: 16px; height: 16px; fill: currentColor; }
 .addrow > .with-action { flex: 2 1 220px; min-width: 180px; }
 .addrow > .with-action > input { width: 100%; }
 .addrow > button[type="submit"] { flex: 0 0 auto; white-space: nowrap; }
+.addrow > button.addkey { width: 38px; padding: 8px 0; display: inline-flex; align-items: center; justify-content: center; }
+.addkey svg { width: 16px; height: 16px; fill: currentColor; }
 @media (max-width: 560px) { .top { flex-direction: column; } }
 `

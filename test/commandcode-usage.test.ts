@@ -55,6 +55,14 @@ describe("CommandCode usage", () => {
     expect(result.note).toBe("Pro plan · $17.00 credits left")
   })
 
+  test("shows GOAT instead of matching the shorter Go prefix", async () => {
+    const result = await fetchCcUsage("cmd_key", makeFetcher({
+      "/alpha/billing/subscriptions": () =>
+        new Response(JSON.stringify({ data: { planId: "individual-goat", status: "active", currentPeriodStart: SINCE, currentPeriodEnd: UNTIL } }), { status: 200 }),
+    }))
+    expect(result.note).toBe("GOAT plan · $17.00 credits left")
+  })
+
   test("a monthly window with no period end reports no reset instead of a date", async () => {
     // Inventing one would show a countdown to a time nobody promised.
     const result = await fetchCcUsage(

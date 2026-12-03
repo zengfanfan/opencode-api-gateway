@@ -258,14 +258,17 @@ function usage(context: AdminContext): Response {
  */
 function combine(keys: ReadonlyArray<{ status: string; upstream: UpstreamID; usage: Usage | null }>) {
   const counted = keys.filter((key) => key.usage && key.status !== "invalid" && key.status !== "unavailable")
-  const window = (pick: (usage: Usage) => Meter | null): { percent: number; remaining: number } | null => {
+  const now = Date.now()
+  const window = (pick: (usage: Usage) => Meter | null): { percent: number; remaining: number; resetsAt: number } | null => {
     const meters = counted
       .map((key) => pick(key.usage!))
       .filter((meter): meter is Meter => meter !== null)
     if (meters.length === 0) return null
     const total = meters.reduce((sum, meter) => sum + (meter.limited ? 100 : clamp(meter.percent, 0, 100)), 0)
     const percent = round1(total / meters.length)
-    return { percent, remaining: round1(100 - percent) }
+    // Keys reset independently; the combined bar resets when the first one frees quota.
+    const future = meters.map((meter) => meter.resetsAt).filter((at) => at > now)
+    return { percent, remaining: round1(100 - percent), resetsAt: future.length > 0 ? Math.min(...future) : 0 }
   }
   return {
     keys: counted.length,
