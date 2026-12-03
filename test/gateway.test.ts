@@ -155,6 +155,50 @@ describe("gateway routes", () => {
     expect(await page.text()).toContain("OpenCode API Gateway")
   })
 
+  test("the event stream sends usage and then only what changes", async () => {
+    const { store } = tempStore()
+    const { gateway, context } = await start(store)
+    const key = store.addKey({ label: "one", key: "oc_sk_one" })
+    const response = await fetch(`${base(gateway)}/events`)
+    expect(response.headers.get("content-type")).toContain("text/event-stream")
+    const reader = response.body!.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ""
+    /** One `data:` payload; the stream is quiet when nothing changed, so a read waits for real news. */
+    const next = async (): Promise<any> => {
+      while (true) {
+        const end = buffer.indexOf("\n\n")
+        if (end >= 0) {
+          const raw = buffer.slice(0, end)
+          buffer = buffer.slice(end + 2)
+          if (raw.startsWith(":")) continue
+          return JSON.parse(raw.replace(/^data: /, ""))
+        }
+        const { value, done } = await reader.read()
+        if (done) throw new Error("stream closed")
+        buffer += decoder.decode(value, { stream: true })
+      }
+    }
+    try {
+      const first = await next()
+      expect(first.keys[0].masked).toContain("\u2022")
+      expect(JSON.stringify(first)).not.toContain("oc_sk_one")
+      expect(first.combined.rolling).toBeNull()
+      const now = Date.now()
+      context.pools.opencode.sync(store.keysFor("opencode"))
+      context.pools.opencode.setUsage(key.id, {
+        rolling: { percent: 42, limited: false, resetsAt: now + 60_000 },
+        weekly: { percent: 0, limited: false, resetsAt: 0 },
+        monthly: { percent: 0, limited: false, resetsAt: 0 },
+      })
+      const second = await next()
+      expect(second.keys[0].usage.rolling.percent).toBe(42)
+      expect(second.combined.rolling.percent).toBe(42)
+    } finally {
+      await reader.cancel()
+    }
+  }, 15_000)
+
   test("combined quota reports the nearest reset for each window", async () => {
     const { store } = tempStore()
     const { gateway, context } = await start(store)

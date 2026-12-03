@@ -4,8 +4,10 @@ export const scriptJs = `(() => {
   let config = null;
   let usage = null;
   let timer = null;
+  let stream = null;
+  let opens = 0;
   let catalog = { opencode: [], commandcode: [] };
-  // The 5s poll must not tear down a row the user is editing.
+  // An incoming update must not tear down the row the user is editing.
   let editing = false;
   // The model table is rebuilt only when its own data changes, not on every page refresh.
   let lastTiers = "";
@@ -519,8 +521,15 @@ export const scriptJs = `(() => {
     cancel.textContent = "Cancel";
     actions.append(save, cancel);
 
-    cancel.onclick = () => {
+    // Cancel leaves the data untouched, and a save may keep it unchanged too; in both cases the row
+    // must still return from the editor, so its render stamp is dropped to force one rebuild.
+    const endEdit = () => {
       editing = false;
+      delete row._sig;
+    };
+
+    cancel.onclick = () => {
+      endEdit();
       refresh();
     };
     save.onclick = async () => {
@@ -534,7 +543,7 @@ export const scriptJs = `(() => {
           headers: { "content-type": "application/json" },
           body: JSON.stringify(body),
         });
-        editing = false;
+        endEdit();
         message("Key saved.", "ok");
         await refresh();
       } catch (error) {
@@ -789,13 +798,26 @@ export const scriptJs = `(() => {
 
   function schedule() {
     if (timer) clearInterval(timer);
+    // Nothing is fetched on a timer: only the countdown text moves between server events.
     timer = setInterval(() => {
-      if (document.hidden || editing) return;
-      // The countdown moves every minute even when no data does; the list itself is only rebuilt
-      // when a row's data actually changed, which renderUsage decides row by row.
-      updateCountdowns();
-      loadUsage().catch(() => {});
-    }, 5000);
+      if (!document.hidden) updateCountdowns();
+    }, 15000);
+  }
+
+  /**
+   * One long-lived stream instead of a poll: the server sends the current usage only when it really
+   * changes, so an idle dashboard makes no requests. EventSource reconnects on its own.
+   */
+  function listen() {
+    if (typeof EventSource === "undefined") return;
+    stream = new EventSource("/events");
+    stream.onopen = () => {
+      // A reconnect may have missed changes; the first open is already covered by refresh().
+      if (opens++ > 0) refresh();
+    };
+    stream.onmessage = (event) => {
+      try { renderUsage(JSON.parse(event.data)); } catch (_) {}
+    };
   }
 
   $("addForm").addEventListener("submit", addKey);
@@ -830,4 +852,5 @@ export const scriptJs = `(() => {
   syncPlatform();
   refresh();
   schedule();
+  listen();
 })();`

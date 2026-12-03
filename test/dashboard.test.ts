@@ -214,8 +214,8 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
       expect(before).toHaveLength(1)
       const rebuildsBefore = page.rebuilds
       // Two more polls with the same payload: the nodes survive and nothing is rebuilt at all.
-      await page.poll()
-      await page.poll()
+      await page.pushUsage()
+      await page.pushUsage()
       expect([...list.children]).toEqual(before)
       expect(list.children[0]).toBe(before[0])
       expect(page.rebuilds).toBe(rebuildsBefore)
@@ -234,10 +234,47 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
       const second = list.children[1]
       // Mutated in place: the stub's fetch closes over this very array.
       keys.splice(1, 1, { ...keys[1]!, status: "invalid" })
-      await page.poll()
+      await page.pushUsage()
       // The untouched row keeps its node; only the changed one is rebuilt.
       expect(list.children[0]).toBe(first)
       expect(list.children[1]).not.toBe(second)
+    })
+  })
+
+  test("cancel puts the row back instead of leaving the editor open", async () => {
+    const page = new StubDocument()
+    const keys = [
+      { id: "k1", label: "One", masked: "a•••", upstream: "opencode", status: "ok", order: 0, usage: null },
+    ]
+    await withStubDom(page, configFixture(), keys, async () => {
+      const edit = page.buttons().find((button) => button.title === "Edit One")
+      edit?.click()
+      expect(page.node("keyList").children[0]!.classList.contains("editing")).toBe(true)
+      const cancel = page.buttons().find((button) => button.textContent === "Cancel")
+      cancel?.click()
+      await Bun.sleep(100)
+      const rows = page.node("keyList").children
+      expect(rows).toHaveLength(1)
+      expect(rows[0]!.classList.contains("editing")).toBe(false)
+    })
+  })
+
+  test("usage arrives on the stream, and no timer fetches it", async () => {
+    const page = new StubDocument()
+    const keys = [
+      { id: "k1", label: "One", masked: "a•••", upstream: "opencode", status: "ok", order: 0, usage: null },
+    ]
+    await withStubDom(page, configFixture(), keys, async () => {
+      expect(page.events).not.toBeNull()
+      const fetches = () => page.calls.filter((call) => call.url.endsWith("/usage")).length
+      const before = fetches()
+      // The only timer left drives the countdown; it must not ask the server for data.
+      page.tick?.()
+      await Bun.sleep(60)
+      expect(fetches()).toBe(before)
+      // A pushed payload renders without a request of its own.
+      await page.pushUsage()
+      expect(fetches()).toBe(before)
     })
   })
 
@@ -259,13 +296,6 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
 
   test("the Home key list has no edit controls and the Config one does", async () => {
     const page = new StubDocument()
-    const fixture = configFixture()
-    const scope = globalThis as unknown as Record<string, unknown>
-    const saved = { document: scope.document, fetch: scope.fetch, setInterval: scope.setInterval, location: scope.location, history: scope.history }
-    scope.document = page
-    scope.location = { pathname: "/", search: "", hash: "" }
-    scope.history = { replaceState: () => undefined }
-    scope.setInterval = () => 0
     const key = {
       id: "key_a",
       label: "OpenCode #1",
@@ -276,18 +306,7 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
       usageNote: null,
       error: null,
     }
-    scope.fetch = async (url: string) =>
-      new Response(
-        JSON.stringify(
-          url.endsWith("/usage")
-            ? { updatedAt: 0, keys: [key], combined: { rolling: null, weekly: null, monthly: null } }
-            : fixture,
-        ),
-        { status: 200, headers: { "content-type": "application/json" } },
-      )
-    try {
-      new Function(scriptJs)()
-      await Bun.sleep(120)
+    await withStubDom(page, configFixture(), [key], async () => {
       // Home shows each key with its quota but no Up/Down/Delete.
       expect(page.keysViewActions).toEqual([])
       // Config can reorder, edit, and delete; the actions are icon-only with a spoken label.
@@ -295,13 +314,7 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
       // Home renders quota bars; the Config list is plain rows with none.
       expect(page.barCount("keysView")).toBeGreaterThan(0)
       expect(page.barCount("keyList")).toBe(0)
-    } finally {
-      scope.document = saved.document
-      scope.fetch = saved.fetch
-      scope.setInterval = saved.setInterval
-      scope.location = saved.location
-      scope.history = saved.history
-    }
+    })
   })
 })
 
@@ -319,6 +332,7 @@ async function withStubDom(
     setInterval: scope.setInterval,
     location: scope.location,
     history: scope.history,
+    EventSource: scope.EventSource,
   }
   scope.document = page
   scope.location = { pathname: "/", search: "", hash: "" }
@@ -327,13 +341,14 @@ async function withStubDom(
     page.tick = callback
     return 0
   }
+  const usageBody = () => ({ updatedAt: 0, keys, combined: { rolling: null, weekly: null, monthly: null } })
+  page.usageBody = usageBody
   scope.fetch = async (url: string, init?: { body?: unknown }) => {
     page.calls.push({ url, body: typeof init?.body === "string" ? init.body : undefined })
-    const body = url.endsWith("/usage")
-      ? { updatedAt: 0, keys, combined: { rolling: null, weekly: null, monthly: null } }
-      : fixture
+    const body = url.endsWith("/usage") ? usageBody() : fixture
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
   }
+  scope.EventSource = stubEventSource(page)
   try {
     new Function(scriptJs)()
     await Bun.sleep(100)
@@ -346,6 +361,19 @@ async function withStubDom(
     scope.setInterval = saved.setInterval
     scope.location = saved.location
     scope.history = saved.history
+    scope.EventSource = saved.EventSource
+  }
+}
+
+/** Stands in for the browser's EventSource so a test can push one server payload. */
+function stubEventSource(page: StubDocument) {
+  return class {
+    onopen: (() => void) | null = null
+    onmessage: ((event: { data: string }) => void) | null = null
+    constructor(public url: string) {
+      page.events = this
+    }
+    close(): void {}
   }
 }
 
@@ -463,9 +491,16 @@ class StubDocument {
   /** The poll callback the script registered, so a test can run one idle tick. */
   tick: (() => void) | undefined = undefined
 
-  /** Runs one scheduled poll and lets its fetch resolve, the way the 5s timer would. */
-  async poll(): Promise<void> {
-    this.tick?.()
+  /** The script's live event stream; a test pushes one payload through it. */
+  events: { onmessage?: ((event: { data: string }) => void) | null } | null = null
+
+  /** The same body `/usage` would return, so a pushed event matches a real one. */
+  usageBody: (() => unknown) | null = null
+
+  /** Delivers one usage payload the way the server's stream does, then lets the page render it. */
+  async pushUsage(): Promise<void> {
+    const data = JSON.stringify(this.usageBody ? this.usageBody() : {})
+    this.events?.onmessage?.({ data })
     await Bun.sleep(50)
   }
 
@@ -585,12 +620,6 @@ class StubNode {
     const at = parent.children.indexOf(this)
     if (at >= 0) parent.children.splice(at, 1)
     this.#parent = undefined
-  }
-
-  /** Mirrors `node.remove()`: detaches this node from its parent. */
-  remove(): void {
-    const at = this.children.indexOf(this)
-    if (at >= 0) this.children.splice(at, 1)
   }
 
   querySelector(): StubNode {
