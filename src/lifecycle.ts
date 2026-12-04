@@ -118,8 +118,9 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
       existing.refs++
     }
     // A reload reaches this branch with the socket still bound. The handlers are rebuilt from the
-    // new module and swapped in, so a page or proxy edit is live without restarting.
-    if (existing.gateway) {
+    // new module and swapped in, so a page or proxy edit is live without restarting. A gateway
+    // created by a module that predates this swap has nothing to swap, and keeps working as before.
+    if (existing.gateway && typeof existing.gateway.update === "function") {
       const reloaded = handlersFor(state, existing, existing.storeKey)
       existing.gateway.update(reloaded.admin, reloaded.proxy)
       existing.handlerSwaps = (existing.handlerSwaps ?? 0) + 1
