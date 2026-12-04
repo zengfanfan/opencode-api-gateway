@@ -293,14 +293,20 @@ export const scriptJs = `(() => {
    */
   function planLabel(source) {
     const labels = {
-      go: "Go",
-      "go-plus": "Go Plus",
+      go: "Go plan",
+      "go-plus": "Go Plus plan",
       balance: "Pay-as-you-go",
-      free: "Free",
-      byok: "BYOK",
-      none: "No Go",
+      free: "Free plan",
+      byok: "BYOK key",
+      none: "No Go subscription",
     };
     return labels[source] || source;
+  }
+
+  /** The one note line under a key's title, whichever platform supplied it. */
+  function keyNote(item) {
+    if (item.usageNote) return item.usageNote;
+    return item.billingSource ? planLabel(item.billingSource) : "";
   }
 
   /** Builds an icon-only control; the page forbids HTML injection, so the SVG is made node by node. */
@@ -373,17 +379,12 @@ export const scriptJs = `(() => {
     const status = document.createElement("span");
     status.className = "pill " + statusClass(item.status);
     status.textContent = item.status;
-    const plan = document.createElement("span");
-    plan.className = "pill plan";
-    plan.textContent = planLabel(item.billingSource);
-    head.append(order, title, platform);
-    if (item.billingSource) head.append(plan);
-    head.append(status);
+    head.append(order, title, platform, status);
     card.append(head);
 
     const note = document.createElement("p");
     note.className = "muted";
-    note.textContent = item.usageNote || (item.usage ? "" : "No usage data yet.");
+    note.textContent = keyNote(item) || (item.usage ? "" : "No usage data yet.");
     if (note.textContent) card.append(note);
 
     if (item.usage) {
@@ -442,22 +443,13 @@ export const scriptJs = `(() => {
 
     const main = document.createElement("div");
     main.className = "keyrow-main";
-    const heading = document.createElement("span");
-    heading.className = "keyrow-heading";
     const title = document.createElement("span");
     title.className = "keyrow-title";
     title.textContent = item.label;
-    heading.append(title);
-    if (item.billingSource) {
-      const plan = document.createElement("span");
-      plan.className = "pill plan";
-      plan.textContent = planLabel(item.billingSource);
-      heading.append(plan);
-    }
     const masked = document.createElement("span");
     masked.className = "muted keyrow-masked";
     masked.textContent = item.masked;
-    main.append(heading, masked);
+    main.append(title, masked);
 
     const endpoint = document.createElement("span");
     endpoint.className = "pill";

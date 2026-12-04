@@ -47,7 +47,6 @@ button.secondary { background: transparent; color: var(--text); border: 1px soli
 button:disabled { opacity: 0.5; cursor: default; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 12px; }
-.pill.plan { padding: 1px 6px; font-size: 11px; line-height: 16px; color: var(--accent); border-color: var(--accent); }
 .pill.ok { color: var(--ok); border-color: var(--ok); }
 .pill.warn { color: var(--warn); border-color: var(--warn); }
 .pill.bad { color: var(--bad); border-color: var(--bad); }
@@ -82,8 +81,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 /* Two text lines (21px title + 18px masked) set the resting height; the editor's inputs are
    shorter, so this keeps the row from shrinking when it opens. */
 .keyrow-main { display: grid; gap: 0; min-width: 0; min-height: 39px; align-content: center; }
-.keyrow-heading { display: flex; gap: 6px; align-items: center; min-width: 0; }
-.keyrow-heading .keyrow-title { min-width: 0; }
 .keyrow-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .keyrow-masked { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .keyrow-actions { display: flex; gap: 4px; }

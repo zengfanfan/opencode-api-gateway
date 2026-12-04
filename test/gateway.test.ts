@@ -200,6 +200,39 @@ describe("gateway routes", () => {
     }
   }, 15_000)
 
+  test("a reload swaps the handlers without dropping the listening port", async () => {
+    const { store } = tempStore()
+    const { gateway } = await start(store)
+    const port = gateway.port
+    // The same check the reload path performs: new handlers on the bound socket.
+    const context = ctx(store)
+    const replacement: AdminContext = {
+      ...context,
+      providerStatus: () => ({
+        sourceFound: true,
+        registered: true,
+        error: null,
+        skippedModels: [],
+        catalog: { models: 7, fetchedAt: 0, error: null, stale: false },
+        models: { opencode: [], commandcode: [] },
+      }),
+    }
+    gateway.update(replacement, async () => new Response("reloaded", { status: 200 }))
+
+    expect(gateway.port).toBe(port)
+    const health = await fetch(`${base(gateway)}/health`).then((response) => response.json() as Promise<any>)
+    expect(health.provider.registered).toBe(true)
+    const config = await fetch(`${base(gateway)}/admin/config`).then((response) => response.json() as Promise<any>)
+    // The replacement context reports seven models; the old one reported zero.
+    expect(config.provider.catalog.models).toBe(7)
+    const proxied = await fetch(`${base(gateway)}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${store.clientKey}` },
+      body: JSON.stringify({ model: "deepseek-v4.1-flash", messages: [] }),
+    })
+    expect(await proxied.text()).toBe("reloaded")
+  })
+
   test("combined quota reports the nearest reset for each window", async () => {
     const { store } = tempStore()
     const { gateway, context } = await start(store)

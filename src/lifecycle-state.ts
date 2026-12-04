@@ -26,6 +26,8 @@ export interface ServerState {
   pollers: Record<UpstreamID, UsagePoller>
   /** Reads the OpenCode plan from an idle key; owned and started with the pollers. */
   planProbe?: PlanProbe
+  /** How many times a reload swapped this server's handlers; tests assert the swap happens. */
+  handlerSwaps?: number
   gateway?: Gateway
   refs: number
   owner: boolean

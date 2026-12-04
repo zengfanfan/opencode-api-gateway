@@ -294,15 +294,21 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     expect(styleCss).toContain(".key-reset")
   })
 
-  test("a known OpenCode plan shows on both key lists", async () => {
+  test("the OpenCode plan rides the Home note line and stays out of Config", async () => {
     const page = new StubDocument()
     const keys = [
-      { id: "k1", label: "Go #1", masked: "oc_•••", upstream: "opencode", status: "ok", order: 0, usage: null, billingSource: "go" },
+      { id: "k1", label: "Key one", masked: "oc_•••", upstream: "opencode", status: "ok", order: 0, usage: null, usageNote: null, billingSource: "go" },
+      { id: "k2", label: "Key two", masked: "oc_•••", upstream: "opencode", status: "ok", order: 1, usage: null, usageNote: null, billingSource: "go-plus" },
     ]
     await withStubDom(page, configFixture(), keys, async () => {
+      // Home carries one note line per key, the same line CommandCode's plan uses.
+      const notes = (): string[] =>
+        page.node("keysView").children.flatMap((card) => card.children.filter((child) => child.className === "muted").map((child) => child.textContent))
+      expect(notes()).toEqual(["Go plan", "Go Plus plan"])
+      // Config is a plain list: no plan text there at all.
       const text = (node: StubNode): string => [node.textContent, ...node.children.map(text)].join(" ")
-      expect(text(page.node("keysView"))).toContain("Go")
-      expect(text(page.node("keyList"))).toContain("Go")
+      expect(text(page.node("keyList"))).not.toContain("Go plan")
+      expect(text(page.node("keyList"))).not.toContain("Go Plus plan")
     })
   })
 

@@ -8,6 +8,7 @@ import { Store, hashDataFile } from "./store"
 import { Pool } from "./pool"
 import { UsagePoller } from "./usage"
 import { createProxy } from "./proxy"
+import type { ProxyHandler } from "./proxy"
 import { createProviderTransform, GATEWAY_ID } from "./provider"
 import { createClientKeyHook } from "./client-key"
 import { CommandcodeCatalog, emptyCatalogView } from "./catalog"
@@ -27,7 +28,7 @@ let graceMs = 30_000
 
 
 export function lifecycleSnapshotForTests(): {
-  servers: Array<{ port: number; refs: number; owner: boolean; reused: boolean; storeKey: string }>
+  servers: Array<{ port: number; refs: number; owner: boolean; reused: boolean; storeKey: string; handlerSwaps: number }>
   stores: Array<{ key: string; available: boolean; stopped: boolean }>
   pollers: number
   registrations: number
@@ -42,6 +43,7 @@ export function lifecycleSnapshotForTests(): {
       owner: item.owner,
       reused: item.reused,
       storeKey: item.storeKey,
+      handlerSwaps: item.handlerSwaps ?? 0,
     })),
     stores: [...state.stores.entries()].map(([key, record]) => ({
       key,
@@ -115,6 +117,13 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
     } else {
       existing.refs++
     }
+    // A reload reaches this branch with the socket still bound. The handlers are rebuilt from the
+    // new module and swapped in, so a page or proxy edit is live without restarting.
+    if (existing.gateway) {
+      const reloaded = handlersFor(state, existing, existing.storeKey)
+      existing.gateway.update(reloaded.admin, reloaded.proxy)
+      existing.handlerSwaps = (existing.handlerSwaps ?? 0) + 1
+    }
     await ensureRegistrations(ctx)
     ensurePoller()
     setActive(existing.port, existing.storeKey)
@@ -169,15 +178,7 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
     if (await portHasListener(config.port)) throw addressInUse(config.port)
     const gateway = new Gateway({
       port: config.port,
-      admin: createAdmin(state, serverState, store),
-      proxy: createProxy({
-        store,
-        pools,
-        config,
-        pollers,
-        commandcodeModels: () => state.catalog?.current() ?? [],
-        opencodeCatalog: () => state.opencodeCatalog?.current() ?? [],
-      }),
+      ...handlersFor(state, serverState, storeKey),
     })
     serverState.gateway = gateway
     serverState.port = gateway.port
@@ -222,6 +223,28 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
   startStoreSync(serverState.storeKey)
   reloadAll(50)
   return cleanupFor(serverState, ctx)
+}
+
+/**
+ * Builds the admin handler and proxy from the modules currently loaded. Called at startup and again
+ * on every reload, so a plugin edit reaches the already-bound socket.
+ */
+function handlersFor(state: GlobalState, serverState: ServerState, storeKey: string): {
+  admin: AdminContext
+  proxy: ProxyHandler
+} {
+  const store = state.stores.get(storeKey)!.store
+  return {
+    admin: createAdmin(state, serverState, store),
+    proxy: createProxy({
+      store,
+      pools: serverState.pools,
+      config: serverState.config,
+      pollers: serverState.pollers,
+      commandcodeModels: () => state.catalog?.current() ?? [],
+      opencodeCatalog: () => state.opencodeCatalog?.current() ?? [],
+    }),
+  }
 }
 
 function createAdmin(
@@ -474,15 +497,7 @@ function startWatchdog(serverState: ServerState): void {
       try {
         const gateway = new Gateway({
           port: serverState.port,
-          admin: createAdmin(state, serverState, state.stores.get(serverState.storeKey)!.store),
-          proxy: createProxy({
-            store: state.stores.get(serverState.storeKey)!.store,
-            pools: serverState.pools,
-            config: serverState.config,
-            pollers: serverState.pollers,
-            commandcodeModels: () => state.catalog?.current() ?? [],
-            opencodeCatalog: () => state.opencodeCatalog?.current() ?? [],
-          }),
+          ...handlersFor(state, serverState, serverState.storeKey),
         })
         serverState.gateway = gateway
         serverState.owner = true

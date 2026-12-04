@@ -70,6 +70,18 @@ export class Gateway {
     return this.server.port ?? this.options.port
   }
 
+  /**
+   * Swaps in the handlers of a freshly loaded plugin module.
+   *
+   * The listening socket and its connections belong to this object, and `fetch` reads
+   * `options.admin` / `options.proxy` on every request, so a plugin reload takes effect without
+   * dropping the port — which is the only way a page edit can be seen before a process restart.
+   */
+  update(admin: AdminContext, proxy: (request: Request, target: ProxyTarget) => Promise<Response>): void {
+    this.options.admin = admin
+    this.options.proxy = proxy
+  }
+
   async stop(force = false): Promise<void> {
     await this.server.stop(force)
   }
