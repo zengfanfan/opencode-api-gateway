@@ -16,7 +16,7 @@ import { OpencodeCatalog } from "./opencode-catalog"
 import { PlanProbe } from "./plan-probe"
 import { refreshCatalogs, refreshKeyedCatalog, stopCatalogs } from "./catalogs"
 import type { AdminContext } from "./admin"
-import { getState, type GlobalState, type ServerState } from "./lifecycle-state"
+import { getState, currentGeneration, type GlobalState, type ServerState } from "./lifecycle-state"
 import { emptyProviderStatus, type ProviderStatus } from "./status"
 import { DEFAULT_TIER_LABELS, type TierID } from "./tiers"
 import type { TimerHandle } from "./clock"
@@ -28,7 +28,7 @@ let graceMs = 30_000
 
 
 export function lifecycleSnapshotForTests(): {
-  servers: Array<{ port: number; refs: number; owner: boolean; reused: boolean; storeKey: string; handlerSwaps: number }>
+  servers: Array<{ port: number; refs: number; owner: boolean; reused: boolean; storeKey: string; generation: string }>
   stores: Array<{ key: string; available: boolean; stopped: boolean }>
   pollers: number
   registrations: number
@@ -43,7 +43,7 @@ export function lifecycleSnapshotForTests(): {
       owner: item.owner,
       reused: item.reused,
       storeKey: item.storeKey,
-      handlerSwaps: item.handlerSwaps ?? 0,
+      generation: item.generation,
     })),
     stores: [...state.stores.entries()].map(([key, record]) => ({
       key,
@@ -105,7 +105,19 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
     if (existing.storeKey !== storeKey) {
       throw new Error("opencode-api-gateway: changing dataFile on the same port requires a restart")
     }
-    if (existing.cleaned) {
+    // OpenCode replaces a plugin generation on every edit. Reusing the running server would keep
+    // the previous generation's module in front of every request, so a different generation hands
+    // the port over: the old one closes and this one binds it, which makes an edit live.
+    const reload = existing.generation !== currentGeneration()
+    if (reload) {
+      existing.cleaned = true
+      existing.refs = 0
+      existing.owner = false
+      if (existing.graceTimer) clearTimeout(existing.graceTimer)
+      existing.graceTimer = undefined
+      await existing.gateway?.stop(true).catch(() => undefined)
+      state.servers.delete(existing.port)
+    } else if (existing.cleaned) {
       existing.cleaned = false
       existing.refs = 1
       existing.owner = existing.roleOwner
@@ -117,19 +129,13 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
     } else {
       existing.refs++
     }
-    // A reload reaches this branch with the socket still bound. The handlers are rebuilt from the
-    // new module and swapped in, so a page or proxy edit is live without restarting. A gateway
-    // created by a module that predates this swap has nothing to swap, and keeps working as before.
-    if (existing.gateway && typeof existing.gateway.update === "function") {
-      const reloaded = handlersFor(state, existing, existing.storeKey)
-      existing.gateway.update(reloaded.admin, reloaded.proxy)
-      existing.handlerSwaps = (existing.handlerSwaps ?? 0) + 1
+    if (!reload) {
+      await ensureRegistrations(ctx)
+      ensurePoller()
+      setActive(existing.port, existing.storeKey)
+      reloadAll(50)
+      return cleanupFor(existing, ctx)
     }
-    await ensureRegistrations(ctx)
-    ensurePoller()
-    setActive(existing.port, existing.storeKey)
-    reloadAll(50)
-    return cleanupFor(existing, ctx)
   }
 
   let createdStore = false
@@ -162,6 +168,7 @@ export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): P
     reused: false,
     cleaned: false,
     initializing: !store.available,
+    generation: currentGeneration(),
   }
   // The probe reads the plan for whichever pool actually serves traffic; ensurePoller owns its
   // start/stop alongside the usage pollers.

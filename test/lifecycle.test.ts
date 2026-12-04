@@ -12,6 +12,7 @@ import {
   setLifecycleGraceForTests,
   setupPlugin,
 } from "../src/lifecycle"
+import { currentGeneration, setGenerationForTests } from "../src/lifecycle-state"
 
 const directories: string[] = []
 const extraServers: Bun.Server<unknown>[] = []
@@ -211,27 +212,29 @@ describe("plugin lifecycle", () => {
     expect(await status(port)).toBeUndefined()
   })
 
-  test("a reload swaps the live handlers on the same port", async () => {
+  test("a reload replaces the server from the new module", async () => {
     setLifecycleGraceForTests(60)
     const file = dataFile()
     const port = freePort()
+    const firstGeneration = currentGeneration()
     const first = fakeContext()
     const cleanup1 = await setupPlugin(first.ctx, { port, dataFile: file })
     await Bun.sleep(100)
-    expect(lifecycleSnapshotForTests().servers[0]!.handlerSwaps).toBe(0)
+    expect(lifecycleSnapshotForTests().servers[0]!.generation).toBe(firstGeneration)
+    expect(await status(port)).toBe(200)
 
-    const before = await fetch(`http://127.0.0.1:${port}/admin/config`).then((response) => response.json() as Promise<any>)
-    expect(before.version).toBeString()
-
-    // A second context is what OpenCode hands the reloaded module. The port stays bound, so the
-    // gateway must swap handlers instead of answering from the previous module's closure.
+    // OpenCode re-evaluates the module on an edit, so the reloaded code carries a new generation.
+    setGenerationForTests(`${firstGeneration}-reloaded`)
     const second = fakeContext()
     const cleanup2 = await setupPlugin(second.ctx, { port, dataFile: file })
-    await Bun.sleep(150)
-    expect(lifecycleSnapshotForTests().servers[0]!.handlerSwaps).toBe(1)
+    await Bun.sleep(200)
+
+    // The port moved to the new generation instead of answering from the old module.
+    const servers = lifecycleSnapshotForTests().servers
+    expect(servers).toHaveLength(1)
+    expect(servers[0]!.generation).toBe(`${firstGeneration}-reloaded`)
+    expect(servers[0]!.owner).toBe(true)
     expect(await status(port)).toBe(200)
-    const after = await fetch(`http://127.0.0.1:${port}/admin/config`).then((response) => response.json() as Promise<any>)
-    expect(after.version).toBe(before.version)
     expect(second.providers.has("opencode-api-gateway")).toBe(true)
 
     cleanup1()

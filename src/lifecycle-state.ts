@@ -26,8 +26,8 @@ export interface ServerState {
   pollers: Record<UpstreamID, UsagePoller>
   /** Reads the OpenCode plan from an idle key; owned and started with the pollers. */
   planProbe?: PlanProbe
-  /** How many times a reload swapped this server's handlers; tests assert the swap happens. */
-  handlerSwaps?: number
+  /** The module evaluation that created this server; a newer one takes over the port. */
+  generation: string
   gateway?: Gateway
   refs: number
   owner: boolean
@@ -70,6 +70,21 @@ export interface GlobalState {
 // Bump this symbol whenever the in-process state shape changes. OpenCode can hot-reload
 // plugins without restarting the process, and old state would otherwise crash the new code.
 const KEY = Symbol.for("opencode-api-gateway:v3")
+
+/**
+ * Identifies this evaluation of the plugin module. OpenCode re-evaluates the module on every edit,
+ * so a different value means the running server was built by an earlier version of the code.
+ */
+let generation = `${Math.random().toString(36).slice(2)}`
+
+export function currentGeneration(): string {
+  return generation
+}
+
+/** Simulates a plugin reload, which re-evaluates the module and therefore picks a new value. */
+export function setGenerationForTests(value: string): void {
+  generation = value
+}
 
 export function getState(): GlobalState {
   const root = globalThis as unknown as Record<symbol, GlobalState | undefined>
