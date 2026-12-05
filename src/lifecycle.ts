@@ -94,10 +94,6 @@ export async function resetLifecycleForTests(): Promise<void> {
 
 export async function setupPlugin(ctx: Context, raw: Record<string, unknown>): Promise<Cleanup> {
   const config = parseOptions(raw as RawOptions)
-  // `enabled: false` in the plugin options is the real kill switch: nothing starts, so no port is
-  // opened, no model is registered, and no upstream is ever contacted. Returning a no-op cleanup
-  // keeps the plugin's contract without leaving any state behind.
-  if (!config.enabled) return () => undefined
   const state = getState()
   const storeKey = hashDataFile(resolve(config.dataFile))
   const existing = state.servers.get(config.port)

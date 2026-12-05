@@ -2,8 +2,6 @@ import { homedir } from "node:os"
 import { isAbsolute, resolve } from "node:path"
 
 export interface Options {
-  /** False skips the whole gateway: no server, no models, no upstream requests. */
-  enabled: boolean
   port: number
   dataFile: string
   hedgeDelayMs: number
@@ -27,7 +25,6 @@ export interface Config extends Options {
 }
 
 export interface RawOptions {
-  enabled?: unknown
   port?: unknown
   dataFile?: unknown
   hedgeDelayMs?: unknown
@@ -48,7 +45,6 @@ export const MAX_DEADLINE_MS = 660_000
 export const DEADLINE_HEADROOM_MS = 5_000
 
 const DEFAULTS = {
-  enabled: true,
   port: DEFAULT_PORT,
   dataFile: DEFAULT_DATA_FILE,
   hedgeDelayMs: 5_000,
@@ -77,16 +73,7 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
   // A fallback re-parses with defaults; carrying the earlier reasons keeps them visible.
   const warnings: string[] = [...carried]
   const configured = { ...raw }
-  const bool = (key: "enabled"): boolean => {
-    const value = raw?.[key]
-    if (value === undefined) return DEFAULTS[key]
-    if (typeof value !== "boolean") {
-      warnings.push(`${key} is not a boolean; using ${DEFAULTS[key]}`)
-      return DEFAULTS[key]
-    }
-    return value
-  }
-  const int = (key: Exclude<keyof typeof DEFAULTS, "dataFile" | "enabled">, min: number, max: number): number => {
+  const int = (key: Exclude<keyof typeof DEFAULTS, "dataFile">, min: number, max: number): number => {
     const value = raw?.[key]
     if (value === undefined) return DEFAULTS[key]
     if (typeof value !== "number" || !Number.isFinite(value) || !Number.isInteger(value)) {
@@ -101,7 +88,6 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
   }
   const dataFileInput = typeof raw?.dataFile === "string" && raw.dataFile.trim() ? raw.dataFile : DEFAULT_DATA_FILE
   const dataFile = resolveDataFile(dataFileInput, cwd)
-  const enabled = bool("enabled")
   const port = int("port", 1, 65535)
   const hedgeDelayMs = int("hedgeDelayMs", 1_000, 30_000)
   const attemptTimeoutMs = int("attemptTimeoutMs", 5_000, 300_000)
@@ -128,7 +114,6 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
     warnings.push("parameters cannot fit any key inside the global deadline; using defaults")
     return parseOptions(
       {
-        enabled,
         port,
         dataFile,
         hedgeDelayMs: DEFAULTS.hedgeDelayMs,
@@ -150,7 +135,6 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
     warnings.push("configured parameters cannot start 20 keys within the deadline; using defaults")
     return parseOptions(
       {
-        enabled,
         port,
         dataFile,
         hedgeDelayMs: DEFAULTS.hedgeDelayMs,
@@ -172,7 +156,6 @@ export function parseOptions(raw: RawOptions | undefined, cwd = process.cwd(), c
     globalDeadlineMs = requiredAllKeysMs
   }
   return {
-    enabled,
     port,
     dataFile,
     hedgeDelayMs,

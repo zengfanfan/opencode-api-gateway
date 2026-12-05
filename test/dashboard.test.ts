@@ -399,7 +399,6 @@ function configFixture() {  return {
     version: "0.1.0",
     baseURLs: { openai: "http://127.0.0.1:1/v1", anthropic: "http://127.0.0.1:1/anthropic/v1", gemini: "http://127.0.0.1:1/google/v1beta" },
     clientKey: "sk-gateway-test",
-    enabled: true,
     store: { available: true, persisted: true, writable: true, retryable: false, recovery: null, lockDB: { ok: true } },
     gateway: null,
     catalog: {

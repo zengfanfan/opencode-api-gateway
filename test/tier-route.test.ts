@@ -601,27 +601,3 @@ describe("routing decisions a cell must not improvise", () => {
     expect(seen[0]).toContain("/messages")
   })
 })
-
-describe("plugin enable switch", () => {
-  test("enabled defaults to true so an unconfigured plugin runs", () => {
-    expect(parseOptions({}).enabled).toBe(true)
-  })
-
-  test("enabled: false is parsed as the real kill switch", () => {
-    expect(parseOptions({ enabled: false }).enabled).toBe(false)
-  })
-
-  test("a non-boolean enabled keeps the default instead of silently disabling", () => {
-    const config = parseOptions({ enabled: "no" })
-    expect(config.enabled).toBe(true)
-    expect(config.warnings.join(" ")).toContain("enabled")
-  })
-
-  test("a disabled plugin returns a no-op cleanup instead of starting anything", async () => {
-    // No port, store, or poller may exist afterwards; the only proof that matters is that setup
-    // resolves with a cleanup and never throws from trying to bind a port.
-    const cleanup = await setupPlugin({} as never, { enabled: false })
-    expect(typeof cleanup).toBe("function")
-    expect(() => cleanup()).not.toThrow()
-  })
-})

@@ -29,8 +29,6 @@ export interface StoredKey {
 
 export interface DataFile {
   version: 4
-  /** Kept for files already written by v3; the real kill switch is the plugin option `enabled`. */
-  enabled: boolean
   clientKey: string
   keys: StoredKey[]
   /** Breeze/Gale/Storm x Low/Medium/High -> upstream model ids. */
@@ -65,7 +63,7 @@ export function createClientKey(): string {
 }
 
 export function emptyData(): DataFile {
-  return { version: 4, enabled: true, clientKey: createClientKey(), keys: [], tiers: defaultTiers() }
+  return { version: 4, clientKey: createClientKey(), keys: [], tiers: defaultTiers() }
 }
 
 export function validateData(value: unknown): DataFile | undefined {
@@ -75,10 +73,9 @@ export function validateData(value: unknown): DataFile | undefined {
   if (typeof data.clientKey !== "string" || data.clientKey.length < 32 || data.clientKey.length > 64) return undefined
   if (!data.clientKey.startsWith("sk-gateway-")) return undefined
   if (!Array.isArray(data.keys)) return undefined
-  // v1 and v2 predate the switch and the tier table, so both migrate to the shipping defaults.
+  // v1 and v2 predate the tier table, so both migrate to the shipping defaults. v3 wrote an
+  // `enabled` field that nothing ever read; it stays accepted for old files and is dropped on write.
   const modern = data.version === 3 || data.version === 4
-  if (modern && typeof data.enabled !== "boolean") return undefined
-  const enabled = modern ? (data.enabled as boolean) : true
   const tiers = modern ? validateTiers(data.tiers) : defaultTiers()
   if (!tiers) return undefined
   const tierLabels = readTierLabels(data.tierLabels)
@@ -108,7 +105,7 @@ export function validateData(value: unknown): DataFile | undefined {
       ...(workspaceID === undefined ? {} : { workspaceID }),
     })
   }
-  return { version: 4, enabled, clientKey: data.clientKey, keys, tiers, ...(tierLabels ? { tierLabels } : {}) }
+  return { version: 4, clientKey: data.clientKey, keys, tiers, ...(tierLabels ? { tierLabels } : {}) }
 }
 
 /**

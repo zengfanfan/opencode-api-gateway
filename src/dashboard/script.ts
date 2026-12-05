@@ -59,12 +59,6 @@ export const scriptJs = `(() => {
     return minutes + "m";
   }
 
-  function renderState(enabled) {
-    const text = $("stateText");
-    text.textContent = enabled ? "on" : "off";
-    text.className = "pill " + (enabled ? "ok" : "warn");
-  }
-
   /** Writes a text node only when the value really changed, so the DOM stays untouched when idle. */
   function setText(node, value) {
     const next = String(value);
@@ -84,7 +78,6 @@ export const scriptJs = `(() => {
     if (clientKey.value !== key) clientKey.value = key;
     $("copyURL").disabled = !value.clientKey;
     $("copyKey").disabled = !value.clientKey;
-    renderState(value.enabled !== false);
     renderStore(value.store);
     // The model table is a big DOM subtree; it is only rebuilt when its data actually changes.
     const tiersKey = JSON.stringify([value.tiers, value.tierMeta, value.catalog]);

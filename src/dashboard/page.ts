@@ -13,9 +13,6 @@ export const pageHtml = `<!doctype html>
         <h1>OpenCode API Gateway</h1>
         <p class="muted">One local endpoint, one key list, three model tiers. <span id="version"></span></p>
       </div>
-      <div class="switch">
-        <span id="stateText" class="pill">loading</span>
-      </div>
     </header>
 
     <nav class="tabs" role="tablist" aria-label="Sections">

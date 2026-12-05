@@ -34,7 +34,7 @@ import {
   securityHeaders,
 } from "./security"
 
-export const VERSION = "0.1.6"
+export const VERSION = "0.1.7"
 
 export interface AdminContext {
   store: Store
@@ -257,9 +257,6 @@ function configResponse(context: AdminContext): unknown {
     },
     providerID: "opencode-api-gateway",
     store: storePublic(snapshot),
-    // The page only exists while the plugin option `enabled` is true, so this is always true here;
-    // the real kill switch stops the plugin before this server is ever created.
-    enabled: context.config.enabled,
     tiers: context.store.tiers,
     tierMeta: {
       tiers: TIER_IDS.map((tier) => ({
