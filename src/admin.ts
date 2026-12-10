@@ -34,7 +34,7 @@ import {
   securityHeaders,
 } from "./security"
 
-export const VERSION = "0.1.7"
+export const VERSION = "0.1.8"
 
 export interface AdminContext {
   store: Store

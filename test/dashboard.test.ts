@@ -278,6 +278,32 @@ describe("dashboard assets", () => {  test("the page loads local assets and has 
     })
   })
 
+  test("CommandCode shows full windows only when a reset time is unavailable", async () => {
+    const page = new StubDocument()
+    const meter = { percent: 12, limited: false }
+    const keys = [
+      { id: "c1", label: "CommandCode", masked: "cmd_•••", upstream: "commandcode", status: "ok", usage: {
+        rolling: { ...meter, resetsAt: 0 }, weekly: meter, monthly: { ...meter, resetsAt: 0 },
+      } },
+      { id: "c2", label: "CommandCode with a deadline", masked: "cmd_•••", upstream: "commandcode", status: "ok", usage: {
+        rolling: { ...meter, resetsAt: Date.now() + 90_000 }, weekly: null, monthly: null,
+      } },
+      { id: "o1", label: "OpenCode", masked: "oc_•••", upstream: "opencode", status: "ok", usage: {
+        rolling: { ...meter, resetsAt: 0 }, weekly: null, monthly: null,
+      } },
+    ]
+    const resetTexts = (node: StubNode): string[] =>
+      node.className === "muted key-reset" ? [node.textContent] : node.children.flatMap(resetTexts)
+    await withStubDom(page, configFixture(), keys, async () => {
+      page.tick?.()
+      expect(page.node("keysView").children.map(resetTexts)).toEqual([
+        ["resets in 5h", "resets in 7d", "resets in 30d"],
+        ["resets in 2m"],
+        [""],
+      ])
+    })
+  })
+
   test("the edit row keeps its height, and delete is not styled as danger", () => {
     // Two text lines set the resting height; the editor must not shrink below it.
     expect(styleCss).toMatch(/\.keyrow-main\s*\{[^}]*min-height:\s*\d+px/)

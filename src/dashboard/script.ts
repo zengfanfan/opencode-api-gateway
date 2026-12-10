@@ -1,6 +1,7 @@
 export const scriptJs = `(() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
+  const commandcodeResetFallback = { rolling: "5h", weekly: "7d", monthly: "30d" };
   let config = null;
   let usage = null;
   let timer = null;
@@ -399,7 +400,9 @@ export const scriptJs = `(() => {
         const reset = document.createElement("span");
         reset.className = "muted key-reset";
         reset.dataset.resetsAt = String(meter.resetsAt || "");
-        reset.textContent = meter.resetsAt ? "resets in " + duration(meter.resetsAt - Date.now()) : "";
+        // The full window is display-only when CommandCode provides no reset time.
+        if (item.upstream === "commandcode") reset.dataset.resetFallback = commandcodeResetFallback[name];
+        refreshReset(reset);
         bars.append(label, bar, reset);
         resets.push(reset);
       }
@@ -608,7 +611,8 @@ export const scriptJs = `(() => {
 
   function refreshReset(node) {
     const at = Number(node.dataset.resetsAt);
-    setText(node, at ? "resets in " + duration(at - Date.now()) : "");
+    const remaining = at ? duration(at - Date.now()) : node.dataset.resetFallback;
+    setText(node, remaining ? "resets in " + remaining : "");
   }
 
   /** Everything a key row or card shows; a row is rebuilt only when this string changes. */
