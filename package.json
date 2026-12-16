@@ -1,14 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
   "name": "@opencode/plugin-api-gateway",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Local OpenAI/Anthropic/Google-compatible gateway that pools OpenCode and CommandCode API keys",
   "type": "module",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/anomalyco/opencode.git",
-    "directory": "packages/plugins/opencode-api-gateway"
+    "url": "git+https://github.com/zengfanfan/opencode-api-gateway.git"
   },
   "exports": {
     ".": "./src/index.ts"
